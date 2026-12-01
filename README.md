@@ -121,7 +121,22 @@ Se o serviço não estiver pronto, elas ficam pelas regras ou sem classificaçã
 1. Migrações aplicadas no projeto (*Database → Migrations*).
 2. Serviço do Render no último commit da branch, com todas as variáveis da tabela do *Serviço de IA* abaixo, incluindo a `LLM_API_KEY`.
 3. `ai_service_url` e `ai_webhook_secret` no Vault do projeto.
-4. Teste com uma ocorrência nova: no log do Render deve aparecer `origem ia`.
+4. Teste com uma ocorrência nova.
+   Num banco vazio, crie antes um gestor e um condomínio.
+   Espere a classificação e rode no SQL Editor do projeto:
+
+   ```sql
+   select ocorrencia_id, origem, created_at
+   from public.classificacoes_ia
+   order by created_at desc
+   limit 5;
+   ```
+
+   A ocorrência de teste deve aparecer com `origem` igual a `ia` ou `ia+trava`.
+   Se aparecer `regra` ou `regra+trava`, a Gemini não foi usada ou falhou: confira a `LLM_API_KEY` e o log do Render.
+   Se não aparecer, confira os passos 1 a 3 e o log do Render.
+   Não procure `origem ia` no log: essa mensagem é INFO e não aparece na configuração padrão do uvicorn.
+   A classificação de teste fica no histórico imutável.
 5. Só então o seed (`db push --linked --include-seed`).
 
 **Front → Vercel.** O front é estático (o build gera HTML, JS e CSS), então não precisa de
