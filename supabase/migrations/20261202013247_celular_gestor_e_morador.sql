@@ -6,7 +6,8 @@
 --     todo novo cadastro de gestor ou morador passa por handle_new_user(), que exige e normaliza o celular.
 --   - A normalização aceita formatos com ou sem +55, máscara comum e números antigos sem o 9º dígito,
 --     preservando DDD 55 (ex.: 55999998888 e 5588887777).
---   - O mesmo celular não pode pertencer a dois moradores ativos (ou pedidos pendentes) do mesmo condomínio.
+--   - O mesmo celular não pode pertencer a dois moradores ativos do mesmo condomínio
+--     (pedidos pendentes com o mesmo número são resolvidos na aprovação pelo gestor).
 
 create schema if not exists private;
 revoke all on schema private from public, anon, authenticated;
@@ -82,7 +83,7 @@ $$;
 revoke execute on function private.normalizar_celular_whatsapp(text) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- 3. Unicidade de celular entre moradores ativos/pendentes do mesmo condomínio
+-- 3. Unicidade de celular entre moradores ativos do mesmo condomínio
 -- ---------------------------------------------------------------------------
 
 create or replace function private.garantir_celular_morador_unico(
@@ -102,28 +103,14 @@ begin
   if exists (
     select 1
     from public.profiles p
+    join public.vinculos v on v.usuario_id = p.id
     where p.id <> p_usuario_id
       and p.celular = p_celular
-      and (
-        exists (
-          select 1
-          from public.vinculos v
-          where v.usuario_id = p.id
-            and v.condominio_id = p_condominio_id
-            and v.tipo = 'morador'
-            and v.status = 'ativo'
-            and v.inicio_vigencia <= current_date
-            and (v.fim_vigencia is null or v.fim_vigencia >= current_date)
-        )
-        or exists (
-          select 1
-          from public.solicitacoes_vinculo s
-          where s.solicitante_id = p.id
-            and s.condominio_id = p_condominio_id
-            and s.tipo_solicitado = 'morador'
-            and s.status = 'pendente'
-        )
-      )
+      and v.condominio_id = p_condominio_id
+      and v.tipo = 'morador'
+      and v.status = 'ativo'
+      and v.inicio_vigencia <= current_date
+      and (v.fim_vigencia is null or v.fim_vigencia >= current_date)
   ) then
     raise exception using errcode = '23505',
       message = 'Já existe um morador cadastrado com este celular neste condomínio.';
@@ -363,39 +350,46 @@ begin
   return not exists (
     select 1
     from public.profiles p
+    join public.vinculos v on v.usuario_id = p.id
     where p.celular = v_celular
-      and (
-        exists (
-          select 1
-          from public.vinculos v
-          where v.usuario_id = p.id
-            and v.condominio_id = p_condominio_id
-            and v.tipo = 'morador'
-            and v.status = 'ativo'
-            and v.inicio_vigencia <= current_date
-            and (v.fim_vigencia is null or v.fim_vigencia >= current_date)
-        )
-        or exists (
-          select 1
-          from public.solicitacoes_vinculo s
-          where s.solicitante_id = p.id
-            and s.condominio_id = p_condominio_id
-            and s.tipo_solicitado = 'morador'
-            and s.status = 'pendente'
-        )
-      )
+      and v.condominio_id = p_condominio_id
+      and v.tipo = 'morador'
+      and v.status = 'ativo'
+      and v.inicio_vigencia <= current_date
+      and (v.fim_vigencia is null or v.fim_vigencia >= current_date)
   );
 end;
 $$;
 
 comment on function public.celular_morador_disponivel(uuid, text) is
-  'Informa se o celular está livre para novo cadastro de morador no condomínio (sem vínculo ativo nem solicitação pendente), retornando apenas boolean.';
+  'Informa se o celular está livre para novo cadastro de morador no condomínio (sem vínculo de morador ativo), retornando apenas boolean.';
 
 -- ---------------------------------------------------------------------------
--- 6. Permissões
+-- 6. Políticas e permissões
 -- ---------------------------------------------------------------------------
+-- Restringe a leitura de profiles pelo gestor a vínculos ativos e vigentes ou
+-- solicitações pendentes no condomínio, evitando expor o celular de ex-moradores
+-- ou pedidos já recusados.
+alter policy profiles_gestor_ver_pessoas_do_condominio on public.profiles
+  using (
+    exists (
+      select 1
+      from public.vinculos v
+      where v.usuario_id = profiles.id
+        and public.eh_gestor_aprovado(v.condominio_id)
+        and v.status = 'ativo'
+        and v.inicio_vigencia <= current_date
+        and (v.fim_vigencia is null or v.fim_vigencia >= current_date)
+    )
+    or exists (
+      select 1
+      from public.solicitacoes_vinculo s
+      where s.solicitante_id = profiles.id
+        and public.eh_gestor_aprovado(s.condominio_id)
+        and s.status = 'pendente'
+    )
+  );
+
 -- Não conceder update(celular) para authenticated: evita burlar normalização e unicidade direto via API.
--- Leitura para service_role prepara alertas (S3.3) e identificação pelo WhatsApp (Sprint 4).
 revoke all on function public.celular_morador_disponivel(uuid, text) from public, anon, authenticated;
 grant execute on function public.celular_morador_disponivel(uuid, text) to anon, authenticated;
-grant select on public.profiles, public.vinculos to service_role;
