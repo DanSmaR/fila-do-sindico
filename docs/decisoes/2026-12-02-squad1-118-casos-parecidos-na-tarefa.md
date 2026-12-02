@@ -27,6 +27,4 @@ Data: 02/12/2026
 | No front, um erro na busca só esconde a seção; a tarefa e o botão Concluir continuam | Os casos parecidos ajudam, mas não podem atrapalhar a conclusão |
 | Os 8 casos da demo da SQUAD1-109 são gravados direto como concluídos, sem passar pela `concluir_tarefa`. Depois que a 109 e a 118 estiverem na `develop`, o bloco da 109 precisa marcar `comentario_compartilhavel = true` | Senão os casos da demo não aparecem na página da tarefa |
 
-Depende da busca `private.casos_parecidos(p_ocorrencia_id, p_gestor_id)` da SQUAD1-108, no formato
-descrito em `docs/decisoes/2026-12-02-squad1-116-embeddings.md` (na PR da SQUAD1-116, ainda não
-na `develop`).
+Depende da busca `private.casos_parecidos(p_ocorrencia_id, p_gestor_id)` da SQUAD1-108, no formato descrito em `docs/decisoes/2026-12-02-squad1-116-embeddings.md` (na PR da SQUAD1-116, ainda não na `develop`).
