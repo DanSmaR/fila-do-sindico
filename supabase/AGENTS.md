@@ -91,14 +91,11 @@ aponta para o morador que relatou ao gestor.
   (morador, visitante e admin não leem). Não tem `insert`, `update` nem `delete` livres: a escrita
   é pelas funções do gestor (SQUAD1-74) e do link público (SQUAD1-75). Visitante não lê a tabela
   de jeito nenhum; a página do link usa só as funções.
-- `sugestoes_funcionario`, `decisoes_responsavel` e `responsaveis_gestor` só são lidas pelo gestor
-  ativo do condomínio (morador, visitante e admin não leem) e só são escritas por funções; nem a
-  `service_role` acessa as tabelas direto. As duas primeiras são só de inserção (mesmo gatilho da
-  SQUAD1-91), e a correção por migração segue a regra do início deste arquivo.
-- Para mostrar a sugestão, o front usa só a linha mais recente de `sugestoes_funcionario` e
-  confere se o funcionário está `ativo`. Se não estiver, não há sugestão: a linha anterior não
-  volta a valer. No card, ela aparece só em `novo`; na janela de Delegar, sempre que ela abrir
-  (o banco compara a escolha com a sugestão em qualquer status que permita delegar).
+- `sugestoes_funcionario`, `decisoes_responsavel` e `responsaveis_gestor` só são lidas pelo gestor ativo do condomínio (morador, visitante e admin não leem) e só são escritas por funções; nem a `service_role` acessa as tabelas direto.
+  As duas primeiras são só de inserção (mesmo gatilho da SQUAD1-91), e a correção por migração segue a regra do início deste arquivo.
+- Para mostrar a sugestão, o front usa só a linha mais recente de `sugestoes_funcionario` e confere se o funcionário está `ativo`.
+  Se não estiver, não há sugestão: a linha anterior não volta a valer.
+  No card, ela aparece só em `novo`; na janela de Delegar, sempre que ela abrir (o banco compara a escolha com a sugestão em qualquer status que permita delegar).
 
 ### Cadastro (`supabase.auth.signUp`, campo `options.data`)
 
