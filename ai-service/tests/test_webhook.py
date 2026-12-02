@@ -29,6 +29,8 @@ class BancoFalso:
     def __init__(self, ocorrencia: OcorrenciaParaClassificar | None):
         self.ocorrencia = ocorrencia
         self.gravadas: list[tuple[UUID, Classificacao, str, str]] = []
+        # Ocorrências que passaram para a sugestão de funcionário (SQUAD1-119).
+        self.sugeridas: list[UUID] = []
 
     def buscar_ocorrencia(self, ocorrencia_id: UUID) -> OcorrenciaParaClassificar | None:
         return self.ocorrencia
@@ -41,6 +43,7 @@ def instalar_banco(monkeypatch, ocorrencia: OcorrenciaParaClassificar | None) ->
     falso = BancoFalso(ocorrencia)
     monkeypatch.setattr(webhook.banco, "buscar_ocorrencia", falso.buscar_ocorrencia)
     monkeypatch.setattr(webhook.banco, "gravar_classificacao", falso.gravar_classificacao)
+    monkeypatch.setattr(webhook, "sugerir_e_gravar", falso.sugeridas.append)
     return falso
 
 
@@ -131,6 +134,53 @@ def test_classifica_pelo_texto_do_banco_e_nao_pelo_do_corpo(monkeypatch):
     avisar(alvo.id, descricao="Cheiro de gás e fumaça")
 
     assert falso.gravadas[0][1].urgencia == "normal"
+
+
+# --- Sugestão de funcionário depois da classificação (SQUAD1-119) ---------------
+
+
+def test_depois_de_gravar_a_classificacao_sugere_o_funcionario(monkeypatch):
+    alvo = ocorrencia("Lâmpada da garagem queimada")
+    falso = instalar_banco(monkeypatch, alvo)
+
+    avisar(alvo.id)
+
+    assert len(falso.gravadas) == 1
+    assert falso.sugeridas == [alvo.id]
+
+
+def test_falha_na_sugestao_nao_desfaz_a_classificacao(monkeypatch):
+    alvo = ocorrencia("Lâmpada da garagem queimada")
+    falso = instalar_banco(monkeypatch, alvo)
+
+    def falhar(_):
+        raise httpx.ConnectError("banco fora do ar")
+
+    monkeypatch.setattr(webhook, "sugerir_e_gravar", falhar)
+
+    assert avisar(alvo.id).status_code == 202
+    assert len(falso.gravadas) == 1
+    assert client.get("/health").status_code == 200
+
+
+def test_sem_classificacao_nao_sugere(monkeypatch):
+    alvo = ocorrencia("Lâmpada da garagem queimada")
+    falso = instalar_banco(monkeypatch, alvo)
+
+    def falhar(*_):
+        raise httpx.ConnectError("banco fora do ar")
+
+    monkeypatch.setattr(webhook.banco, "gravar_classificacao", falhar)
+
+    avisar(alvo.id)
+
+    assert falso.sugeridas == []
+
+
+def test_ocorrencia_ja_classificada_nao_sugere_de_novo(monkeypatch):
+    falso = instalar_banco(monkeypatch, ocorrencia("Cano vazando", ja_classificada=True))
+    avisar(falso.ocorrencia.id)
+    assert falso.sugeridas == []
 
 
 # --- Ocorrência repetida ou inexistente ----------------------------------------
