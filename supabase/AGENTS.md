@@ -49,6 +49,7 @@ Não liste migrações aqui: toda PR com migração mexeria no mesmo parágrafo.
 | `solicitacoes_vinculo` | Pré-cadastro do morador (criado pelo cadastro); o gestor do condomínio aprova ou recusa |
 | `documentos_comprobatorios` | Comprovantes no bucket privado `documentos`, caminho `<uid>/<arquivo>` |
 | `ocorrencias`, `anexos`, `classificacoes_ia`, `decisoes`, `historico_status` | Ocorrências, arquivos, sugestões da IA, decisões e mudanças de status |
+| `ocorrencias_agrupadas`, `eventos_grupo` | Grupos de ocorrências do mesmo problema (SQUAD1-127): `ocorrencias_agrupadas` tem uma linha por relato, com a `principal_id` (do mesmo condomínio, garantido por chave composta) e quem juntou; a principal não tem linha. `eventos_grupo` guarda quem juntou e quem tirou do grupo, só inserção |
 | `funcionarios` | Contatos dos funcionários de cada condomínio, **sem conta nem login**, cadastrados pelo gestor para a delegação: `nome`, `celular` (só dígitos, `55` + DDD + 9 dígitos), `funcao` (texto livre), `ativo`, `criado_por`. Celular único entre os ativos do mesmo condomínio. Não usa `vinculos` |
 | `delegacoes` | Ocorrências delegadas a funcionários (US 3): `ocorrencia_id`, `condominio_id`, `funcionario_id` (do mesmo condomínio, garantido por chave composta), `situacao` (`ativa`, `concluida`, `revogada`), `comentario` do funcionário (até 800, só na conclusão), `criado_por` e as datas. Guarda só o hash do token (`token_hash`, SHA-256); o token puro nunca é gravado. Só uma delegação ativa por ocorrência |
 
@@ -60,6 +61,8 @@ histórias que usam). A ocorrência é criada só pelas funções `registrar_oco
 `ocorrencias.origem` diz o canal (`aplicativo` para a do morador;
 `whatsapp`, `telefone`, `presencial` ou `vistoria` para a do gestor) e `relatado_por`, opcional,
 aponta para o morador que relatou ao gestor.
+Num grupo de ocorrências, só a principal muda de status: os relatos seguem a principal pelo gatilho `ocorrencias_relatos_seguem_a_principal`, com histórico.
+Mudar o status ou delegar um relato é recusado.
 
 ### Acesso
 
@@ -88,6 +91,9 @@ aponta para o morador que relatou ao gestor.
   (morador, visitante e admin não leem). Não tem `insert`, `update` nem `delete` livres: a escrita
   é pelas funções do gestor (SQUAD1-74) e do link público (SQUAD1-75). Visitante não lê a tabela
   de jeito nenhum; a página do link usa só as funções.
+- `ocorrencias_agrupadas` e `eventos_grupo` só são lidas pelo gestor ativo do condomínio (morador, visitante e admin não leem).
+  A escrita é só por `juntar_ocorrencias` e `tirar_do_grupo`.
+  O morador continua vendo a própria ocorrência, com o status do grupo.
 
 ### Cadastro (`supabase.auth.signUp`, campo `options.data`)
 
@@ -118,11 +124,13 @@ Em ordem alfabética: a função nova entra no lugar dela, não no fim.
 | `delegar_ocorrencia(p_ocorrencia_id, p_funcionario_id)` | gestor ativo do condomínio. O funcionário precisa estar ativo e ser do mesmo condomínio; a ocorrência não pode estar concluída. Revoga a delegação anterior (trocar o responsável é delegar de novo), cria a nova, muda o status para `delegado` (com histórico) e **devolve o token do link uma vez** (43 caracteres, base64url); o banco guarda só o hash |
 | `desativar_funcionario(p_funcionario_id)` | gestor ativo do condomínio do funcionário. Marca `ativo = false`; repetir não muda nada |
 | `encerrar_vinculo(p_vinculo_id, p_motivo)` | vínculo de gestor: admin; de morador ou funcionário: gestor do condomínio ou admin |
-| `listar_ocorrencias_gestor()` | qualquer usuário logado; devolve só as ocorrências dos condomínios em que quem chama é gestor ativo (para os outros, lista vazia), das mais novas para as mais antigas: `id`, `condominio_id`, `condominio_nome`, `local`, `descricao`, `status`, `urgencia_atual`, `categoria_atual`, `created_at`, `registrado_por_nome`, `concluido_em` |
+| `juntar_ocorrencias(p_ocorrencia_ids)` | gestor ativo do condomínio. Junta de 2 a 50 ocorrências não concluídas do mesmo condomínio e devolve o `id` da principal: a mais avançada (`delegado`, `em_andamento`, `novo`) e, no empate, a mais antiga. Um relato conta como a principal do grupo dele (sem grupo dentro de grupo). Os relatos ficam com o status da principal, a delegação ativa de um relato é revogada e a principal fica com a prioridade mais alta do grupo (gravada em `decisoes`) |
+| `listar_ocorrencias_gestor()` | qualquer usuário logado; devolve só as ocorrências dos condomínios em que quem chama é gestor ativo (para os outros, lista vazia), sem os relatos de grupo (só a principal), das mais novas para as mais antigas: `id`, `condominio_id`, `condominio_nome`, `local`, `descricao`, `status`, `urgencia_atual`, `categoria_atual`, `created_at`, `registrado_por_nome`, `concluido_em` |
 | `recusar_solicitacao_condominio(p_solicitacao_id, p_motivo)` | admin. Para depois da Sprint 1 |
 | `recusar_solicitacao_vinculo(p_solicitacao_id, p_motivo)` | gestor ativo do condomínio |
 | `registrar_ocorrencia(p_descricao, p_local, p_condominio_id)` | morador (ou funcionário) com vínculo ativo. Grava em nome de quem chama, com status `novo`. `p_local` é opcional; `p_condominio_id` só é exigido de quem tem vínculo ativo em mais de um condomínio |
 | `registrar_ocorrencia_gestor(p_condominio_id, p_descricao, p_origem, p_local, p_relatado_por)` | gestor ativo do condomínio. Grava em nome de quem chama, com status `novo`. `p_origem`: `whatsapp`, `telefone`, `presencial` ou `vistoria`. `p_relatado_por` é opcional e precisa ser morador ou funcionário ativo do mesmo condomínio (vínculo do tipo `funcionario`, não a tabela `funcionarios`) |
+| `tirar_do_grupo(p_ocorrencia_id)` | gestor ativo do condomínio. O relato volta a ser uma ocorrência sozinha, com status `novo`, e volta para a fila. Não vale para grupo concluído |
 | `ver_tarefa(p_token)` | quem tem o link (`anon` ou `authenticated`). Devolve a situação: `ativa` com nome do condomínio, local e descrição; `concluida` ou `revogada` sem dados da tarefa. Token inválido ou inexistente resulta em lista vazia |
 
 Ninguém aprova, recusa ou encerra o próprio pedido ou vínculo. Motivo é obrigatório na recusa e
