@@ -25,10 +25,8 @@ uv add <pacote>          # nunca pip install
 - `app/contrato.py` — urgências e categorias com as descrições (fonte única do contrato)
 - `app/classifier.py` — orquestração: trava → Decision 1 → regras de reserva → justificativa
 - `app/decisao.py` — System 1: Gemini Decision 1 (Decisions API, `v1beta`)
-- `app/justificativa.py` — System 2: frase da justificativa e título curto, numa chamada só
-  (Pydantic AI + Gemini 3.5 Flash Lite)
-- `app/titulo.py` — título pelas primeiras palavras do relato quando a IA não escreve, e a limpeza
-  de dados pessoais (e-mail, telefone, CPF, unidade) nos dois caminhos (SQUAD1-113)
+- `app/justificativa.py` — System 2: frase da justificativa e título curto, numa chamada só (Pydantic AI + Gemini 3.5 Flash Lite)
+- `app/titulo.py` — título pelas primeiras palavras do relato quando a IA não escreve, e a limpeza de dados pessoais (e-mail, telefone, CPF, unidade) nos dois caminhos (SQUAD1-113)
 - `app/trava.py` — trava de palavras de risco (força `urgente`) e a comparação por palavra usada
   também pelas regras
 - `app/config.py` — variáveis de ambiente via `pydantic-settings`
