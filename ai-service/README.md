@@ -127,18 +127,19 @@ os da justificativa usam `TestModel` e `FunctionModel`.
    uv run python -c "from app.justificativa import justificar; print(justificar('Infiltração no teto do banheiro, pingando no quarto', 'Bloco B, 302', 'alta'))"
    ```
 
-3. A classificação inteira: suba o serviço (`uv run uvicorn app.main:app --reload --port 8000`)
-   e chame
+3. A classificação inteira: suba o serviço (`uv run uvicorn app.main:app --reload --port 8000`) e chame com o mesmo segredo do webhook (o `WEBHOOK_SECRET` do `.env`).
+   Sem ele, a rota responde **401**: aberta, qualquer pessoa gastaria a cota da Gemini (SQUAD1-125).
 
    ```bash
    curl -s localhost:8000/classificar -H 'Content-Type: application/json' \
+     -H "X-Webhook-Secret: $WEBHOOK_SECRET" \
      -d '{"descricao": "Cheiro forte de gás no corredor", "local": "Bloco A, 3º andar"}'
    ```
 
    O campo `justificativa` traz a frase da Gemini. Se vier o motivo padrão, o log do uvicorn
    mostra "Justificativa falhou (...)", com o código HTTP e o status do Google (ex.: `404 NOT_FOUND`).
 
-## Estrutura
+- `app/main.py`: rotas (`GET /health` e `POST /classificar`, este com o mesmo segredo do webhook)
 
 - `app/main.py`: rotas (`GET /health`, `POST /classificar`)
 - `app/webhook.py`: `POST /webhook`, o aviso do banco
