@@ -7,6 +7,7 @@ ocorrencias_sem_embedding (SQUAD1-116 e SQUAD1-108).
 """
 
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import httpx
@@ -15,6 +16,8 @@ from app.config import settings
 from app.schemas import Classificacao
 
 TEMPO_LIMITE_SEGUNDOS = 10.0
+# O aviso do gatilho espera até 90 s: antes de 2 minutos, a ocorrência ainda pode estar a caminho.
+IDADE_MINIMA_PENDENTE = timedelta(minutes=2)
 
 
 # Os testes trocam por um httpx.MockTransport; em produção fica None (rede de verdade).
@@ -101,14 +104,18 @@ def gravar_classificacao(
 def listar_pendentes(limite: int) -> list[UUID]:
     """Ocorrências sem prioridade, das mais antigas para as mais novas.
 
-    urgencia_atual nula já pula as que o gestor classificou à mão (SQUAD1-80).
+    urgencia_atual nula já pula as que o gestor classificou à mão (SQUAD1-80). As de menos de 2
+    minutos ficam de fora: o webhook ainda pode estar classificando, e pegá-las agora
+    classificaria a mesma ocorrência duas vezes (mesma regra de classificar_pendentes no banco).
     """
+    limite_de_idade = datetime.now(UTC) - IDADE_MINIMA_PENDENTE
     with _cliente() as cliente:
         resposta = cliente.get(
             "/ocorrencias",
             params={
                 "select": "id",
                 "urgencia_atual": "is.null",
+                "created_at": f"lt.{limite_de_idade.isoformat()}",
                 "order": "created_at.asc",
                 "limit": limite,
             },

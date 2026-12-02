@@ -146,8 +146,18 @@ begin
       message = 'Apenas o gestor de um condomínio pode pedir a classificação das pendentes.';
   end if;
 
+  -- Também só as de mais de 2 minutos: uma ocorrência recém-criada ainda está sendo classificada
+  -- pelo webhook, e chamar agora classificaria a mesma ocorrência duas vezes (revisão de
+  -- segurança). A lista vem das mais antigas para as mais novas, então basta olhar a primeira.
   if pg_catalog.to_regprocedure('public.ocorrencias_sem_embedding(integer)') is not null then
-    execute 'select exists (select 1 from public.ocorrencias_sem_embedding(1))'
+    execute $q$
+      select exists (
+        select 1
+        from public.ocorrencias_sem_embedding(1) as falta(ocorrencia_id)
+        join public.ocorrencias o on o.id = falta.ocorrencia_id
+        where o.created_at < now() - interval '2 minutes'
+      )
+    $q$
       into v_falta_embedding;
   end if;
 

@@ -23,6 +23,7 @@ Data: 02/12/2026
 | O gatilho avisa no máximo uma vez a cada 10 minutos por ocorrência | Concluir e reabrir em loop gastaria a cota da Gemini, que é a mesma da classificação (revisor-rls). Se um aviso for pulado, o "classificar pendentes" gera o que faltou |
 | `classificar_pendentes()` passa a chamar o ai-service também quando falta embedding. A checagem usa a `ocorrencias_sem_embedding` só se ela já existir | Antes, só chamava se houvesse ocorrência sem prioridade, e os casos da demo nunca ganhariam embedding (revisor-rls) |
 | Uma abertura do painel pode gerar até 40 embeddings: as até 20 pendentes classificadas e até 20 que faltavam | Fica de olho na cota grátis; a rodada só acontece uma vez por minuto |
+| Tanto a checagem do banco quanto a lista do ai-service ignoram ocorrências com menos de 2 minutos | O webhook ainda pode estar classificando: sem a espera, abrir o painel logo depois de registrar classificaria a mesma ocorrência duas vezes (revisão de segurança) |
 | Se o embedding do registro terminar depois do da conclusão, grava "sem conclusão" por cima. O próximo "classificar pendentes" corrige | `ocorrencias_sem_embedding` lista também as concluídas sem a conclusão |
 
 ## Contrato suposto da SQUAD1-108

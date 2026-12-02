@@ -1,6 +1,7 @@
 """Classificar pendentes (SQUAD1-80): listagem no banco e a rota, sem rede."""
 
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import httpx
@@ -48,12 +49,19 @@ def test_listar_pendentes_pede_as_mais_antigas_com_limite(monkeypatch):
     pedido = pedidos[0]
     assert pedido.method == "GET"
     assert pedido.url.path == "/rest/v1/ocorrencias"
-    assert dict(pedido.url.params) == {
+    parametros = dict(pedido.url.params)
+    criada_antes = parametros.pop("created_at")
+    assert parametros == {
         "select": "id",
         "urgencia_atual": "is.null",
         "order": "created_at.asc",
         "limit": "20",
     }
+    # As de menos de 2 minutos ficam de fora: o webhook ainda pode estar classificando.
+    assert criada_antes.startswith("lt.")
+    limite = datetime.fromisoformat(criada_antes.removeprefix("lt."))
+    atraso = datetime.now(UTC) - limite
+    assert timedelta(minutes=2) <= atraso < timedelta(minutes=2, seconds=5)
 
 
 def test_listar_pendentes_devolve_os_ids(monkeypatch):
