@@ -33,7 +33,8 @@ Data: 02/12/2026
 
 ## Contrato suposto da SQUAD1-106
 
-Esta tarefa depende da SQUAD1-106, que ainda não existe. Se a 106 mudar algo, esta PR acompanha.
+Esta tarefa depende da SQUAD1-106, que ainda não existe.
+Se a 106 mudar algo, esta PR acompanha.
 
 | Objeto | Formato |
 | --- | --- |

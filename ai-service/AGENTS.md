@@ -14,15 +14,14 @@ uv add <pacote>          # nunca pip install
 
 ## Estrutura
 
+- `app/alerta.py` — `POST /alerta`: alerta de urgente pelo WhatsApp, via Twilio (SQUAD1-115); simulado fora da prod (`ALERTA_ENVIAR`), uma mensagem a cada 3 s e até 50 por dia
 - `app/main.py` — rotas (`GET /health`, `POST /classificar`)
 - `app/webhook.py` — `POST /webhook`: aviso do gatilho do banco (segredo, 202, classificação em
   segundo plano)
 - `app/pendentes.py` — `POST /classificar-pendentes`: rede de segurança do webhook (até 20
   ocorrências sem prioridade por chamada, em segundo plano)
-- `app/alerta.py` — `POST /alerta`: alerta de urgente pelo WhatsApp, via Twilio (SQUAD1-115).
-  Simulado fora da prod (`ALERTA_ENVIAR`), uma mensagem a cada 3 s e até 50 por dia
 - `app/banco.py` — API REST do Supabase com a chave secreta (ler a ocorrência, chamar
-  `gravar_classificacao`, `dados_do_alerta`, `reservar_alerta` e `registrar_alerta`)
+  `gravar_classificacao`)
 - `app/schemas.py` — contratos Pydantic de entrada e saída
 - `app/contrato.py` — urgências e categorias com as descrições (fonte única do contrato)
 - `app/classifier.py` — orquestração: trava → Decision 1 → regras de reserva → justificativa

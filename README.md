@@ -159,14 +159,14 @@ Na `develop` não há serviço no Render: o ai-service roda local, com o Supabas
 
   | Variável | Para quê |
   | --- | --- |
+  | `ALERTA_ENVIAR` | `true` só no serviço de prod: aí o alerta de urgente sai pelo WhatsApp. Na stage, `false`: o alerta fica só registrado como simulado (SQUAD1-115). Não deixe vazio: o serviço não sobe |
+  | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` | Conta, token e número do Twilio Sandbox (SQUAD1-107). Só no Render, nunca no repositório |
+  | `APP_URL` | Endereço do front do mesmo ambiente, para o link da ocorrência no alerta |
   | `PORT` | `8000`, a porta em que o uvicorn escuta. Diz ao Render para onde mandar as requisições |
   | `WEBHOOK_SECRET` | Segredo compartilhado com o gatilho do Supabase: o mesmo valor fica no Vault do projeto do Supabase do mesmo ambiente. Um segredo diferente em cada ambiente. Nunca no repositório. Vazio, o `/webhook` recusa tudo |
   | `SUPABASE_URL` | URL do projeto do Supabase do mesmo ambiente (stage no serviço de stage, produção no de prod) |
   | `SUPABASE_SECRET_KEY` | Chave secreta (`sb_secret_...`) desse mesmo projeto, em *Project Settings → API Keys*: o webhook lê a ocorrência e grava a classificação com ela. Só no Render, nunca no front nem no repositório |
   | `LLM_API_KEY` | Chave da Gemini. Vazia até o serviço passar a usar o LLM |
-  | `ALERTA_ENVIAR` | `true` só no serviço de prod: aí o alerta de urgente sai pelo WhatsApp. Na stage, `false`: o alerta fica só registrado como simulado (SQUAD1-115). Não deixe vazio: o serviço não sobe |
-  | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` | Conta, token e número do Twilio Sandbox (SQUAD1-107). Só no Render, nunca no repositório |
-  | `APP_URL` | Endereço do front do mesmo ambiente, para o link da ocorrência no alerta |
 
 - **No Vault de cada projeto do Supabase**, `ai_service_url` aponta para o serviço do mesmo
   ambiente (stage → endereço de stage; prod → endereço de prod).
