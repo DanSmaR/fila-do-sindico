@@ -29,5 +29,16 @@ class Settings(BaseSettings):
     llm_modelo_justificativa: str = "gemini-3.5-flash-lite"
     llm_timeout_justificativa_segundos: float = 8.0
 
+    # Alerta de urgente pelo WhatsApp (SQUAD1-115). Falso em local e stage: o alerta só fica
+    # registrado como simulado. Só o Render da prod liga, para não gastar a cota do sandbox.
+    alerta_enviar: bool = False
+    # Twilio (SQUAD1-107): conta, token e o número do sandbox, com +, ex.: +14155238886. Ficam
+    # só nas variáveis do Render, nunca no código.
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""
+    twilio_whatsapp_from: str = ""
+    # Endereço do front, para o link da ocorrência no alerta (sem barra no fim).
+    app_url: str = "http://localhost:5173"
+
 
 settings = Settings()
