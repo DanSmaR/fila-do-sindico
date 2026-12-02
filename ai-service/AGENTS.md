@@ -20,7 +20,10 @@ uv add <pacote>          # nunca pip install
 - `app/pendentes.py` — `POST /classificar-pendentes`: rede de segurança do webhook (até 20
   ocorrências sem prioridade por chamada, em segundo plano)
 - `app/banco.py` — API REST do Supabase com a chave secreta (ler a ocorrência, chamar
-  `gravar_classificacao`)
+  `gravar_classificacao`, `dados_da_sugestao` e `gravar_sugestao_funcionario`)
+- `app/sugestao.py` — sugestão de funcionário com motivo, depois da classificação (SQUAD1-119):
+  função que serve para a categoria (Gemini pelo sentido, regra por palavra como reserva) e
+  menos tarefas abertas
 - `app/schemas.py` — contratos Pydantic de entrada e saída
 - `app/contrato.py` — urgências e categorias com as descrições (fonte única do contrato)
 - `app/classifier.py` — orquestração: trava → Decision 1 → regras de reserva → justificativa

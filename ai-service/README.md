@@ -133,12 +133,42 @@ os da justificativa usam `TestModel` e `FunctionModel`.
    O campo `justificativa` traz a frase da Gemini. Se vier o motivo padrão, o log do uvicorn
    mostra "Justificativa falhou (...)", com o código HTTP e o status do Google (ex.: `404 NOT_FOUND`).
 
+## Sugestão de funcionário
+
+Logo depois de gravar a classificação (pelo webhook ou pelo "classificar pendentes"), o serviço
+sugere quem do condomínio resolve a ocorrência (SQUAD1-119). Regras em
+`docs/decisoes/2026-12-02-squad1-119-sugestao-de-funcionario-no-ai-service.md`.
+
+1. Lê pela função `dados_da_sugestao` o status, a categoria gravada e os funcionários ativos do
+   condomínio, com as tarefas abertas de cada um. Fora de Novo, não sugere.
+2. A categoria diz que tipo de função serve: zelador ou manutenção para hidráulica, elétrica,
+   estrutura e elevador; porteiro ou zelador para segurança; auxiliar de limpeza ou zelador para
+   limpeza. Convivência e "outros" ficam com o síndico, sem funcionário.
+3. Como a função é texto livre, a Gemini (`LLM_MODELO_JUSTIFICATIVA`) diz quais funções do
+   condomínio servem, pelo sentido. Sem `LLM_API_KEY`, com erro ou demora, uma regra por palavra
+   decide ("Zeladora", "Manutenção predial", "Eletricista" etc.).
+4. Entre os que servem, fica quem tem menos tarefas abertas; no empate, o nome em ordem
+   alfabética. Ninguém servindo, grava a sugestão sem funcionário, com o motivo.
+5. Grava pela `gravar_sugestao_funcionario`. Se a sugestão falhar, a classificação continua
+   gravada e o erro fica no log.
+
+Para conferir no banco local:
+
+```sql
+select o.descricao, o.categoria_atual, f.nome, f.funcao, s.motivo
+from public.sugestoes_funcionario s
+join public.ocorrencias o on o.id = s.ocorrencia_id
+left join public.funcionarios f on f.id = s.funcionario_id
+order by s.created_at desc;
+```
+
 ## Estrutura
 
 - `app/main.py`: rotas (`GET /health`, `POST /classificar`)
 - `app/webhook.py`: `POST /webhook`, o aviso do banco
 - `app/pendentes.py`: `POST /classificar-pendentes`, a rede de segurança do webhook
-- `app/banco.py`: leitura e listagem das ocorrências e gravação da classificação pela API do Supabase
+- `app/banco.py`: leitura e listagem das ocorrências e gravação da classificação e da sugestão pela API do Supabase
+- `app/sugestao.py`: sugestão de funcionário com motivo, logo depois da classificação (veja "Sugestão de funcionário")
 - `app/contrato.py`: urgências e categorias, com a descrição de cada uma (fonte única)
 - `app/schemas.py`: contratos de entrada e saída (urgência, categoria, justificativa, origem)
 - `app/classifier.py`: orquestração da classificação e as regras de reserva
