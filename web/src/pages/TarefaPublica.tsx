@@ -102,10 +102,21 @@ function FormularioTarefa({ token, tarefa, aoMudarEstado }: FormularioProps) {
     setErro(null)
     setEnviando(true)
 
-    const { error } = await supabase.rpc('concluir_tarefa', {
+    // p_compartilhavel: esta página mostra o aviso de que o comentário ajuda casos parecidos, e
+    // só ela marca o comentário como compartilhável (SQUAD1-118).
+    let { error } = await supabase.rpc('concluir_tarefa', {
       p_token: token,
       p_comentario: comentario.trim() || null,
+      p_compartilhavel: true,
     })
+    // Se o front for publicado antes da migração, a versão de três parâmetros ainda não existe:
+    // conclui pela de sempre, sem compartilhar, para a tarefa não travar.
+    if (error?.code === 'PGRST202') {
+      ;({ error } = await supabase.rpc('concluir_tarefa', {
+        p_token: token,
+        p_comentario: comentario.trim() || null,
+      }))
+    }
 
     if (!error) {
       setEnviando(false)
@@ -160,7 +171,7 @@ function FormularioTarefa({ token, tarefa, aoMudarEstado }: FormularioProps) {
             aria-describedby="comentario-ajuda"
           />
           <span id="comentario-ajuda" className="tarefa-contador">
-            Conte o que você fez, sem nomes nem telefones. Isso ajuda quem pegar um caso
+            Conte o que você fez, sem nomes, telefones nem senhas. Isso ajuda quem pegar um caso
             parecido. · {comentario.length}/{LIMITE_COMENTARIO}
           </span>
         </label>

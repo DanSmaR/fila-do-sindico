@@ -10,38 +10,44 @@
 -- ---------------------------------------------------------------------------
 -- Até aqui, a página dizia "Só o síndico vê o comentário" (SQUAD1-72). Quem escreveu com esse
 -- aviso não pode ter o texto mostrado a outros funcionários. A coluna marca os comentários
--- escritos depois desta migração; os antigos ficam falsos e nunca aparecem (decisão da Riane).
+-- escritos com o aviso novo; os antigos ficam falsos e nunca aparecem (decisão da Riane).
 alter table public.delegacoes
   add column comentario_compartilhavel boolean not null default false;
 
 comment on column public.delegacoes.comentario_compartilhavel is
-  'Comentário escrito com o aviso de que outros funcionários da carteira podem ler (SQUAD1-118). Os anteriores ficam falsos.';
+  'Comentário escrito com o aviso de que outros funcionários da carteira podem ler (SQUAD1-118). Só a página nova da tarefa marca; os anteriores ficam falsos.';
 
 comment on column public.delegacoes.comentario is
   'Comentário do funcionário ao concluir. O gestor vê inteiro; se comentario_compartilhavel, outros funcionários da carteira do mesmo síndico veem a versão limpa nos casos parecidos (SQUAD1-118).';
 
--- Gatilho, e não uma mudança em concluir_tarefa: vale para qualquer conclusão com comentário
--- daqui em diante, sem recriar a função do link.
-create function private.marcar_comentario_compartilhavel()
-returns trigger
+-- Quem marca é a página que mostrou o aviso novo, e não um gatilho: uma página antiga ainda
+-- aberta, que diz "Só o síndico vê", continua chamando a versão de dois parâmetros, e o
+-- comentário fica falso (revisão de segurança). Esta versão conclui pela função de sempre e
+-- só depois grava a marcação, na mesma transação.
+create function public.concluir_tarefa(p_token text, p_comentario text, p_compartilhavel boolean)
+returns void
 language plpgsql
+security definer
 set search_path = ''
 as $$
 begin
-  if new.situacao = 'concluida' and old.situacao is distinct from 'concluida'
-     and new.comentario is not null then
-    new.comentario_compartilhavel := true;
+  perform public.concluir_tarefa(p_token, p_comentario);
+
+  if coalesce(p_compartilhavel, false) then
+    update public.delegacoes
+    set comentario_compartilhavel = true
+    where token_hash = extensions.digest(p_token, 'sha256')
+      and situacao = 'concluida'
+      and comentario is not null;
   end if;
-  return new;
 end;
 $$;
 
-revoke execute on function private.marcar_comentario_compartilhavel() from public, anon, authenticated;
+comment on function public.concluir_tarefa(text, text, boolean) is
+  'Conclui pelo link, como concluir_tarefa(p_token, p_comentario), e grava se o funcionário viu o aviso de que o comentário pode ajudar casos parecidos (SQUAD1-118).';
 
-create trigger delegacoes_marcar_comentario_compartilhavel
-  before update of situacao on public.delegacoes
-  for each row
-  execute function private.marcar_comentario_compartilhavel();
+revoke execute on function public.concluir_tarefa(text, text, boolean) from public;
+grant execute on function public.concluir_tarefa(text, text, boolean) to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 2. Limpeza de dados pessoais no comentário
