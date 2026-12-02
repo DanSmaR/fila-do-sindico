@@ -40,7 +40,7 @@ Não liste migrações aqui: toda PR com migração mexeria no mesmo parágrafo.
 
 | Tabela | Para quê |
 | --- | --- |
-| `profiles` | Perfil 1:1 com `auth.users`. `role` (`admin`, `gestor`, `morador`) gravado pelo banco |
+| `profiles` | Perfil 1:1 com `auth.users`. `role` (`admin`, `gestor`, `morador`), `nome` e `celular` (`55` + DDD + 9 dígitos, opcional apenas em contas legadas). O usuário não altera `celular` nem `role` direto pela API |
 | `administradores_plataforma` | Contas de admin, uma por pessoa do time |
 | `solicitacoes_condominio` | Pedido do gestor para cadastrar um condomínio, analisado pelo admin. Não usado na Sprint 1 (o gestor cadastra direto) |
 | `condominios`, `imoveis` | Cadastro permanente do condomínio e das unidades |
@@ -95,11 +95,12 @@ aponta para o morador que relatou ao gestor.
 | --- | --- | --- |
 | `nome` | obrigatório | obrigatório |
 | `tipo_cadastro` | `'gestor'` | `'morador'` |
+| `celular` | obrigatório (normalizado em `55` + DDD + 9 dígitos) | obrigatório (normalizado e único entre ativos/pendentes no condomínio) |
 | `condominio_id` | — | obrigatório (condomínio com gestor ativo) |
 | `unidade` | — | obrigatório |
 
-O trigger `handle_new_user` valida os campos, cria o perfil com o `role` e, para morador, a
-solicitação de vínculo pendente. Campo faltando = o cadastro falha com a mensagem do erro.
+O trigger `handle_new_user` valida e normaliza os campos (incluindo o 9º dígito via `private.normalizar_celular_whatsapp`), cria o perfil com o `role` e, para morador, a
+solicitação de vínculo pendente. Campo faltando ou celular repetido no mesmo condomínio = o cadastro falha com a mensagem do erro.
 
 ### Funções chamadas pelo front (`supabase.rpc`)
 

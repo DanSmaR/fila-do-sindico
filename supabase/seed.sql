@@ -75,13 +75,13 @@ as $$
 $$;
 
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a001', 'admin@teste.local',
-  '{"nome":"Admin Teste","tipo_cadastro":"gestor"}');
+  '{"nome":"Admin Teste","tipo_cadastro":"gestor","celular":"5511900000201"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a002', 'gestor.aurora@teste.local',
-  '{"nome":"Gestora Aurora","tipo_cadastro":"gestor"}');
+  '{"nome":"Gestora Aurora","tipo_cadastro":"gestor","celular":"5511900000202"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a003', 'gestor.bosque@teste.local',
-  '{"nome":"Gestor Bosque","tipo_cadastro":"gestor"}');
+  '{"nome":"Gestor Bosque","tipo_cadastro":"gestor","celular":"5511900000203"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a004', 'gestor.novo@teste.local',
-  '{"nome":"Gestor Novo","tipo_cadastro":"gestor"}');
+  '{"nome":"Gestor Novo","tipo_cadastro":"gestor","celular":"5511900000204"}');
 
 -- Admin da plataforma (o trigger muda profiles.role para 'admin').
 insert into public.administradores_plataforma (usuario_id)
@@ -103,9 +103,9 @@ insert into public.vinculos (id, usuario_id, condominio_id, tipo, aprovado_por) 
 -- Moradores: o trigger cria o perfil e a solicitação de vínculo pendente.
 -- ---------------------------------------------------------------------------
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a005', 'morador.ana@teste.local',
-  '{"nome":"Ana Moradora","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c001","unidade":"101"}');
+  '{"nome":"Ana Moradora","tipo_cadastro":"morador","celular":"5511900000301","condominio_id":"00000000-0000-0000-0000-00000000c001","unidade":"101"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a006', 'morador.bruno@teste.local',
-  '{"nome":"Bruno Morador","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c002","unidade":"12"}');
+  '{"nome":"Bruno Morador","tipo_cadastro":"morador","celular":"5511900000302","condominio_id":"00000000-0000-0000-0000-00000000c002","unidade":"12"}');
 
 -- Ana aprovada pela gestora do Aurora (mesmo resultado de aprovar_solicitacao_vinculo).
 update public.solicitacoes_vinculo set bloco_solicitado = 'A'
@@ -209,9 +209,9 @@ begin
 end;
 $$;
 
--- Gestora e condomínios (mesmo resultado de cadastrar_condominio).
+-- Gestora e condomínios (mesmo resultado de cadastrar_condominio). Celulares fictícios (55 11 90000-02xx / 03xx).
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a101', 'gestora.helena@teste.local',
-  '{"nome":"Helena Prado","tipo_cadastro":"gestor"}');
+  '{"nome":"Helena Prado","tipo_cadastro":"gestor","celular":"5511900000205"}');
 
 insert into public.condominios (id, nome, cnpj, criado_por) values
   ('00000000-0000-0000-0000-00000000c101', 'Edifício Jacarandá', '61111111000161', '00000000-0000-0000-0000-00000000a101'),
@@ -225,31 +225,31 @@ insert into public.vinculos (usuario_id, condominio_id, tipo, aprovado_por) valu
 
 -- Moradores: o trigger cria o perfil e o pedido pendente.
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a111', 'morador.carlos@teste.local',
-  '{"nome":"Carlos Lima","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c101","unidade":"302"}');
+  '{"nome":"Carlos Lima","tipo_cadastro":"morador","celular":"5511900000303","condominio_id":"00000000-0000-0000-0000-00000000c101","unidade":"302"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a112', 'morador.fernanda@teste.local',
-  '{"nome":"Fernanda Rocha","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c101","unidade":"104"}');
+  '{"nome":"Fernanda Rocha","tipo_cadastro":"morador","celular":"5511900000304","condominio_id":"00000000-0000-0000-0000-00000000c101","unidade":"104"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a113', 'morador.marcos@teste.local',
-  '{"nome":"Marcos Teixeira","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c101","unidade":"201"}');
+  '{"nome":"Marcos Teixeira","tipo_cadastro":"morador","celular":"5511900000305","condominio_id":"00000000-0000-0000-0000-00000000c101","unidade":"201"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a114', 'morador.patricia@teste.local',
-  '{"nome":"Patrícia Gomes","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c102","unidade":"12"}');
+  '{"nome":"Patrícia Gomes","tipo_cadastro":"morador","celular":"5511900000306","condominio_id":"00000000-0000-0000-0000-00000000c102","unidade":"12"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a115', 'morador.roberto@teste.local',
-  '{"nome":"Roberto Nunes","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c102","unidade":"34"}');
+  '{"nome":"Roberto Nunes","tipo_cadastro":"morador","celular":"5511900000307","condominio_id":"00000000-0000-0000-0000-00000000c102","unidade":"34"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a116', 'morador.lucia@teste.local',
-  '{"nome":"Lúcia Ferraz","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c102","unidade":"51"}');
+  '{"nome":"Lúcia Ferraz","tipo_cadastro":"morador","celular":"5511900000308","condominio_id":"00000000-0000-0000-0000-00000000c102","unidade":"51"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a117', 'morador.eduardo@teste.local',
-  '{"nome":"Eduardo Pires","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c103","unidade":"Casa 7"}');
+  '{"nome":"Eduardo Pires","tipo_cadastro":"morador","celular":"5511900000309","condominio_id":"00000000-0000-0000-0000-00000000c103","unidade":"Casa 7"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a118', 'morador.sonia@teste.local',
-  '{"nome":"Sônia Ribeiro","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c103","unidade":"Casa 15"}');
+  '{"nome":"Sônia Ribeiro","tipo_cadastro":"morador","celular":"5511900000310","condominio_id":"00000000-0000-0000-0000-00000000c103","unidade":"Casa 15"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a119', 'morador.andre@teste.local',
-  '{"nome":"André Costa","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c103","unidade":"Casa 3"}');
+  '{"nome":"André Costa","tipo_cadastro":"morador","celular":"5511900000311","condominio_id":"00000000-0000-0000-0000-00000000c103","unidade":"Casa 3"}');
 
 -- Pendentes, um por condomínio, para mostrar a aprovação.
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a121', 'morador.juliana@teste.local',
-  '{"nome":"Juliana Alves","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c101","unidade":"403"}');
+  '{"nome":"Juliana Alves","tipo_cadastro":"morador","celular":"5511900000312","condominio_id":"00000000-0000-0000-0000-00000000c101","unidade":"403"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a122', 'morador.thiago@teste.local',
-  '{"nome":"Thiago Barros","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c102","unidade":"22"}');
+  '{"nome":"Thiago Barros","tipo_cadastro":"morador","celular":"5511900000313","condominio_id":"00000000-0000-0000-0000-00000000c102","unidade":"22"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a123', 'morador.renata@teste.local',
-  '{"nome":"Renata Dias","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c103","unidade":"Casa 21"}');
+  '{"nome":"Renata Dias","tipo_cadastro":"morador","celular":"5511900000314","condominio_id":"00000000-0000-0000-0000-00000000c103","unidade":"Casa 21"}');
 
 update public.solicitacoes_vinculo set bloco_solicitado = 'B', created_at = now() - interval '3 hours'
 where solicitante_id = '00000000-0000-0000-0000-00000000a121';
