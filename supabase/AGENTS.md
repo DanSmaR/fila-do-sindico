@@ -42,7 +42,7 @@ Não liste migrações aqui: toda PR com migração mexeria no mesmo parágrafo.
 
 | Tabela | Para quê |
 | --- | --- |
-| `profiles` | Perfil 1:1 com `auth.users`. `role` (`admin`, `gestor`, `morador`) gravado pelo banco |
+| `profiles` | Perfil 1:1 com `auth.users`. `role` (`admin`, `gestor`, `morador`), `nome` e `celular` (`55` + DDD + 9 dígitos, opcional apenas em contas legadas). O usuário não altera `celular` nem `role` direto pela API |
 | `administradores_plataforma` | Contas de admin, uma por pessoa do time |
 | `solicitacoes_condominio` | Pedido do gestor para cadastrar um condomínio, analisado pelo admin. Não usado na Sprint 1 (o gestor cadastra direto) |
 | `condominios`, `imoveis` | Cadastro permanente do condomínio e das unidades |
@@ -105,11 +105,13 @@ aponta para o morador que relatou ao gestor.
 | --- | --- | --- |
 | `nome` | obrigatório | obrigatório |
 | `tipo_cadastro` | `'gestor'` | `'morador'` |
+| `celular` | obrigatório (normalizado em `55` + DDD + 9 dígitos) | obrigatório (normalizado e único entre moradores ativos no condomínio) |
 | `condominio_id` | — | obrigatório (condomínio com gestor ativo) |
 | `unidade` | — | obrigatório |
 
-O trigger `handle_new_user` valida os campos, cria o perfil com o `role` e, para morador, a
-solicitação de vínculo pendente. Campo faltando = o cadastro falha com a mensagem do erro.
+O trigger `handle_new_user` valida e normaliza os campos (incluindo o 9º dígito via `private.normalizar_celular_whatsapp`), cria o perfil com o `role` e, para morador, a
+solicitação de vínculo pendente. Campo faltando ou celular de morador já ativo no mesmo condomínio = o cadastro falha com a mensagem do erro (duplicidade entre pendentes é barrada na aprovação em `aprovar_solicitacao_vinculo`).
+Como o `supabase.auth.signUp()` mascara erros de trigger em uma mensagem genérica, o front consulta `celular_morador_disponivel(p_condominio_id, p_celular)` antes do `signUp` para exibir o aviso específico de celular duplicado, enquanto o `handle_new_user` segue como trava definitiva no banco.
 
 ### Funções chamadas pelo front (`supabase.rpc`)
 
@@ -123,6 +125,7 @@ Em ordem alfabética: a função nova entra no lugar dela, não no fim.
 | `assumir_ocorrencia(p_ocorrencia_id)` | gestor ativo do condomínio ("Eu cuido"). Não vale para ocorrência concluída. Muda o status para `em_andamento` (com histórico), revoga a delegação ativa, grava quem chama em `responsaveis_gestor` e registra `assumiu` em `decisoes_responsavel`. Repetir com o mesmo gestor não muda nada |
 | `cadastrar_condominio(p_nome, p_cnpj)` | gestor. **Sprint 1:** cria o condomínio e o vínculo de gestor já ativo; CNPJ com 14 dígitos, único |
 | `cadastrar_funcionario(p_condominio_id, p_nome, p_celular, p_funcao)` | gestor ativo do condomínio. Devolve o `id`. `p_celular` só com dígitos (`5511999998888`; o front converte a máscara); nome até 120 e função até 60 caracteres (a função tira os espaços das pontas). Recusa celular já usado por um funcionário ativo do mesmo condomínio |
+| `celular_morador_disponivel(p_condominio_id, p_celular)` | visitante ou usuário logado (`anon` ou `authenticated`). Aceita condomínio aberto a cadastro e celular nos mesmos formatos do `handle_new_user()`; devolve `true` se o número não estiver em uso por morador ativo naquele condomínio, ou `false` caso contrário. Usada antes do `signUp` porque o Supabase Auth mascara erros de trigger; a trava definitiva continua no banco |
 | `classificar_pendentes()` | gestor com vínculo ativo em algum condomínio. Chamada pelo painel ao abrir, sem esperar a resposta. Se houver ocorrência sem prioridade criada há mais de 2 minutos, pede ao ai-service (`POST /classificar-pendentes`, pelo `pg_net`) que classifique até 20 delas; sem pendente, não chama nada. No máximo um pedido por minuto, somando todos os gestores (`private.classificar_pendentes_controle`). Não devolve dado nenhum |
 | `concluir_tarefa(p_token, p_comentario)` | quem tem o link (`anon` ou `authenticated`). Exige delegação ativa e ocorrência `delegado`, trava a ocorrência antes de revalidar o token, limita comentário a 800 caracteres (só espaços vira nulo), conclui ocorrência e delegação e grava histórico com `autor_id` nulo. Link que não vale mais: "Esta tarefa já foi encerrada." ou "Esta tarefa não está mais atribuída a você." |
 | `definir_prioridade_ocorrencia(p_ocorrencia_id, p_urgencia, p_justificativa)` | gestor ativo do condomínio. Confirma ou muda a prioridade (`urgente`, `alta`, `normal` ou `baixa`); `p_justificativa` é opcional. Grava em `decisoes` (`acao = 'definir_prioridade'`) e atualiza `urgencia_atual`. Depois disso, a IA não muda mais a urgência. Não vale para ocorrência concluída |
