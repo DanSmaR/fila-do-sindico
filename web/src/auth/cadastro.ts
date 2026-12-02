@@ -33,6 +33,34 @@ export async function criarConta(
     return { erro: mensagem, erroCelular: mensagem, comSessao: false }
   }
 
+  if (dados.tipo_cadastro === 'morador') {
+    const { data: disponivel, error } = await supabase.rpc('celular_morador_disponivel', {
+      p_condominio_id: dados.condominio_id,
+      p_celular: celular,
+    })
+    if (error) {
+      console.error('Erro ao verificar o celular do morador', error)
+      if (error.code === '22023') {
+        const mensagem = 'Celular inválido: informe DDD e número de celular válido.'
+        if (error.message === mensagem) {
+          return { erro: mensagem, erroCelular: mensagem, comSessao: false }
+        }
+        return { erro: 'O condomínio informado não aceita novos cadastros.', comSessao: false }
+      }
+      return { erro: 'Não foi possível verificar o celular. Tente de novo.', comSessao: false }
+    }
+    if (disponivel === false) {
+      return {
+        erro: MENSAGEM_CELULAR_DUPLICADO,
+        erroCelular: MENSAGEM_CELULAR_DUPLICADO,
+        comSessao: false,
+      }
+    }
+    if (disponivel !== true) {
+      return { erro: 'Não foi possível verificar o celular. Tente de novo.', comSessao: false }
+    }
+  }
+
   const { data, error } = await supabase.auth.signUp({
     email,
     password: senha,
