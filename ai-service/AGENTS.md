@@ -14,7 +14,7 @@ uv add <pacote>          # nunca pip install
 
 ## Estrutura
 
-- `app/main.py` — rotas (`GET /health`, `POST /classificar`)
+- `app/main.py` — rotas (`GET /health`; `POST /classificar`, com o mesmo `X-Webhook-Secret` do webhook)
 - `app/webhook.py` — `POST /webhook`: aviso do gatilho do banco (segredo, 202, classificação em
   segundo plano)
 - `app/pendentes.py` — `POST /classificar-pendentes`: rede de segurança do webhook (até 20
