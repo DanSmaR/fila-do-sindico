@@ -94,6 +94,16 @@ O `classificar()` (`app/classifier.py`) segue a proposta "System 1 + System 2" d
    fora, e fica a frase da regra ou da trava. Resposta vazia ou longa demais: pede de novo uma
    vez. Com erro ou demora de mais de cerca de 8 s, fica o motivo padrão ("Classificada como
    Alta pela IA.").
+5. **Título curto** (SQUAD1-113): na mesma chamada do System 2, a Gemini escreve um título de
+   até 60 caracteres, com o problema e onde ele está ("Cheiro de gás no corredor do 3º andar"),
+   com as mesmas regras de dados pessoais da frase. Título longo é cortado em 60 caracteres e
+   não invalida a frase. Quando ela não escreve (as regras decidiram, a chamada falhou ou o
+   título veio vazio), o título são as primeiras palavras do relato, cortadas entre palavras e
+   com "…" (`app/titulo.py`). Os dois caminhos tiram e-mails, telefones, CPF e números de
+   apartamento, unidade, casa, sala, loja ou cobertura; nomes de pessoas e o número da unidade
+   sem a palavra antes ("no 302") só a instrução da IA evita. O título fica
+   em `ResultadoClassificacao.titulo`, fora do contrato do `POST /classificar`, e vai para o banco
+   quando a SQUAD1-105 criar onde guardá-lo.
 
 O que vai para o banco:
 
@@ -143,7 +153,8 @@ os da justificativa usam `TestModel` e `FunctionModel`.
 - `app/schemas.py`: contratos de entrada e saída (urgência, categoria, justificativa, origem)
 - `app/classifier.py`: orquestração da classificação e as regras de reserva
 - `app/decisao.py`: System 1, a chamada ao Gemini Decision 1
-- `app/justificativa.py`: System 2, a frase da justificativa (Pydantic AI + Gemini 3.5 Flash Lite)
+- `app/justificativa.py`: System 2, a frase da justificativa e o título curto (Pydantic AI + Gemini 3.5 Flash Lite)
+- `app/titulo.py`: título pelas primeiras palavras do relato e a limpeza de dados pessoais do título
 - `app/trava.py`: trava de palavras de risco (força urgência `urgente`)
 - `app/config.py`: variáveis de ambiente
 - `scripts/`: avaliação da classificação contra o gabarito (`avaliar_gabarito.py` e `metricas.py`)
