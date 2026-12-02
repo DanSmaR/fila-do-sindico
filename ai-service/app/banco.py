@@ -1,7 +1,9 @@
 """Acesso ao banco pela API REST do Supabase, com a chave secreta (papel service_role).
 
-Só o que o webhook e o "classificar pendentes" precisam: ler e listar as ocorrências e gravar
-a classificação pela função gravar_classificacao (migração 20261124035604_classificacao_ia.sql).
+Só o que o webhook e o "classificar pendentes" precisam: ler e listar as ocorrências, gravar
+a classificação pela função gravar_classificacao (migração 20261124035604_classificacao_ia.sql)
+e o embedding pelas funções dados_do_embedding, gravar_embedding_ocorrencia e
+ocorrencias_sem_embedding (SQUAD1-116 e SQUAD1-108).
 """
 
 from dataclasses import dataclass
@@ -113,3 +115,55 @@ def listar_pendentes(limite: int) -> list[UUID]:
         )
         resposta.raise_for_status()
         return [UUID(linha["id"]) for linha in resposta.json()]
+
+
+@dataclass(frozen=True)
+class DadosDoEmbedding:
+    status: str
+    descricao: str
+    local: str | None
+    # Comentário da última delegação concluída; nulo se não houve.
+    comentario: str | None
+
+
+def buscar_dados_do_embedding(ocorrencia_id: UUID) -> DadosDoEmbedding | None:
+    """Texto da ocorrência pela função dados_do_embedding (SQUAD1-116)."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/dados_do_embedding", json={"p_ocorrencia_id": str(ocorrencia_id)}
+        )
+        resposta.raise_for_status()
+        dados = resposta.json()
+    if not dados:
+        return None
+    return DadosDoEmbedding(
+        status=dados["status"],
+        descricao=dados["descricao"],
+        local=dados["local"],
+        comentario=dados["comentario"],
+    )
+
+
+def gravar_embedding(
+    ocorrencia_id: UUID, vetor: list[float], modelo: str, com_conclusao: bool
+) -> None:
+    """Grava pela função gravar_embedding_ocorrencia (SQUAD1-108). Repetir substitui."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/gravar_embedding_ocorrencia",
+            json={
+                "p_ocorrencia_id": str(ocorrencia_id),
+                "p_embedding": vetor,
+                "p_modelo": modelo,
+                "p_com_conclusao": com_conclusao,
+            },
+        )
+        resposta.raise_for_status()
+
+
+def listar_sem_embedding(limite: int) -> list[UUID]:
+    """Ocorrências sem embedding ou concluídas com o embedding sem a conclusão (SQUAD1-108)."""
+    with _cliente() as cliente:
+        resposta = cliente.post("/rpc/ocorrencias_sem_embedding", json={"p_limite": limite})
+        resposta.raise_for_status()
+        return [UUID(valor) for valor in resposta.json()]
