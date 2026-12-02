@@ -69,6 +69,8 @@ Detalhes, regras de acesso e funções em `supabase/AGENTS.md`.
 - `delegacoes`: ocorrência delegada a um funcionário pelo link do WhatsApp (US 3): `situacao`
   (`ativa`, `concluida`, `revogada`) e `comentario` do funcionário. Guarda só o hash do token;
   escrita só por funções
+- `embeddings_ocorrencia`: vetor de 768 dimensões de cada ocorrência (`pgvector`) para busca de
+  casos parecidos, sem acesso direto pela API (leitura e escrita só por funções)
 
 Acesso a um condomínio = vínculo `ativo` e vigente (nas políticas, use
 `public.eh_gestor_aprovado(condominio_id)`). Uma conta tem um tipo só. Gestor vê os

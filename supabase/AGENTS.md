@@ -51,6 +51,7 @@ Não liste migrações aqui: toda PR com migração mexeria no mesmo parágrafo.
 | `ocorrencias`, `anexos`, `classificacoes_ia`, `decisoes`, `historico_status` | Ocorrências, arquivos, sugestões da IA, decisões e mudanças de status |
 | `funcionarios` | Contatos dos funcionários de cada condomínio, **sem conta nem login**, cadastrados pelo gestor para a delegação: `nome`, `celular` (só dígitos, `55` + DDD + 9 dígitos), `funcao` (texto livre), `ativo`, `criado_por`. Celular único entre os ativos do mesmo condomínio. Não usa `vinculos` |
 | `delegacoes` | Ocorrências delegadas a funcionários (US 3): `ocorrencia_id`, `condominio_id`, `funcionario_id` (do mesmo condomínio, garantido por chave composta), `situacao` (`ativa`, `concluida`, `revogada`), `comentario` do funcionário (até 800, só na conclusão), `criado_por` e as datas. Guarda só o hash do token (`token_hash`, SHA-256); o token puro nunca é gravado. Só uma delegação ativa por ocorrência |
+| `embeddings_ocorrencia` | Vetor de 768 dimensões (`extensions.vector(768)`, `pgvector`) de cada ocorrência para busca de casos parecidos (SQUAD1-108): `ocorrencia_id`, `condominio_id`, `embedding`, `modelo`, `com_conclusao`, `updated_at`. Sem acesso direto pela API; leitura e escrita só por funções |
 
 Ainda não existem: `conversas` e `mensagens` (chat) e a escrita de anexos (entram com as
 histórias que usam). A ocorrência é criada só pelas funções `registrar_ocorrencia` (morador) e
@@ -88,6 +89,9 @@ aponta para o morador que relatou ao gestor.
   (morador, visitante e admin não leem). Não tem `insert`, `update` nem `delete` livres: a escrita
   é pelas funções do gestor (SQUAD1-74) e do link público (SQUAD1-75). Visitante não lê a tabela
   de jeito nenhum; a página do link usa só as funções.
+- `embeddings_ocorrencia` não tem leitura nem escrita diretas pela API (`anon`, `authenticated` e
+  `service_role`). A busca `buscar_casos_parecidos` devolve até 3 ocorrências concluídas apenas da
+  carteira de condomínios em que quem chama é gestor ativo.
 
 ### Cadastro (`supabase.auth.signUp`, campo `options.data`)
 
@@ -110,6 +114,7 @@ Em ordem alfabética: a função nova entra no lugar dela, não no fim.
 | `alterar_status_ocorrencia(p_ocorrencia_id, p_status)` | gestor ativo do condomínio. Muda só o status (`novo`, `em_andamento`, `concluido`; não aceita `delegado`, mas tira a ocorrência de `delegado`), preenche ou limpa `concluido_em`, grava em `historico_status` e **revoga a delegação ativa** ("assumir de volta") |
 | `aprovar_solicitacao_condominio(p_solicitacao_id)` | admin. Para depois da Sprint 1, quando o cadastro passar pela análise do admin |
 | `aprovar_solicitacao_vinculo(p_solicitacao_id)` | gestor ativo do condomínio |
+| `buscar_casos_parecidos(p_ocorrencia_id)` | gestor ativo do condomínio da ocorrência. Devolve até 3 ocorrências concluídas parecidas (semelhança cosseno `>= 0.72`, qualquer prioridade) apenas da carteira de condomínios do gestor autenticado: `ocorrencia_id`, `condominio_id`, `condominio_nome`, `titulo_curto`, `local`, `descricao`, `concluido_em`, `comentario_conclusao`, `semelhanca`. Sem caso parecido ou fora da carteira, devolve lista vazia |
 | `cadastrar_condominio(p_nome, p_cnpj)` | gestor. **Sprint 1:** cria o condomínio e o vínculo de gestor já ativo; CNPJ com 14 dígitos, único |
 | `cadastrar_funcionario(p_condominio_id, p_nome, p_celular, p_funcao)` | gestor ativo do condomínio. Devolve o `id`. `p_celular` só com dígitos (`5511999998888`; o front converte a máscara); nome até 120 e função até 60 caracteres (a função tira os espaços das pontas). Recusa celular já usado por um funcionário ativo do mesmo condomínio |
 | `classificar_pendentes()` | gestor com vínculo ativo em algum condomínio. Chamada pelo painel ao abrir, sem esperar a resposta. Se houver ocorrência sem prioridade criada há mais de 2 minutos, pede ao ai-service (`POST /classificar-pendentes`, pelo `pg_net`) que classifique até 20 delas; sem pendente, não chama nada. No máximo um pedido por minuto, somando todos os gestores (`private.classificar_pendentes_controle`). Não devolve dado nenhum |
@@ -146,6 +151,8 @@ no encerramento.
 | Função | Quem pode |
 | --- | --- |
 | `gravar_classificacao(p_ocorrencia_id, p_urgencia, p_categoria, p_justificativa, p_origem, p_modelo_versao)` | só a `service_role` (o ai-service; o front nunca chama). `p_urgencia`: `urgente`, `alta`, `normal` ou `baixa`. `p_origem`: `ia`, `regra`, `ia+trava` ou `regra+trava`. `p_modelo_versao` é opcional. Grava o histórico em `classificacoes_ia` (`status_processamento = 'sucesso'`) e atualiza `categoria_atual` e `urgencia_atual`; se o gestor já definiu a prioridade (`definir_prioridade_ocorrencia`), a urgência dele fica. Se a ocorrência já foi classificada, devolve a classificação existente sem mudar nada |
+| `gravar_embedding_ocorrencia(p_ocorrencia_id, p_embedding, p_modelo, p_com_conclusao)` | só a `service_role` (o ai-service). Valida vetor real de 768 dimensões, sem `NaN`/infinitos nem vetor nulo, e grava ou substitui o embedding da ocorrência em `embeddings_ocorrencia` (`p_com_conclusao` opcional, padrão `false`) |
+| `ocorrencias_sem_embedding(p_limite)` | só a `service_role` (o ai-service). Lista até `p_limite` (padrão 20, teto 100) `id`s de ocorrências criadas há mais de 2 minutos que ainda não têm embedding ou já estão concluídas com `com_conclusao = false`, das mais antigas para as mais novas |
 
 ## Estado atual
 
