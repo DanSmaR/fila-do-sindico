@@ -64,6 +64,7 @@ Detalhes, regras de acesso e funções em `supabase/AGENTS.md`.
   `em_andamento`, `delegado` (só pela delegação, US 3), `concluido`), `origem` (`aplicativo` para a do morador; `whatsapp`, `telefone`,
   `presencial` ou `vistoria` para a do gestor), `relatado_por` (opcional), e `urgencia_atual`, `categoria_atual` (preenchidas pela IA a
   partir da Sprint 2, com o histórico em `classificacoes_ia`)
+- `ocorrencias_agrupadas`: relatos do mesmo problema juntados a uma ocorrência principal; os relatos seguem o status da principal e saem da fila do gestor (`eventos_grupo` guarda quem juntou e quem tirou)
 - `funcionarios`: contatos dos funcionários de cada condomínio, sem conta (`nome`, `celular`,
   `funcao`, `ativo`), cadastrados pelo gestor para a delegação; não usam `vinculos`
 - `delegacoes`: ocorrência delegada a um funcionário pelo link do WhatsApp (US 3): `situacao`
