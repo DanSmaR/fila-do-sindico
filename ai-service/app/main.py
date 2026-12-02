@@ -1,8 +1,9 @@
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
 from app.classifier import classificar
 from app.pendentes import router as pendentes_router
 from app.schemas import Classificacao, OcorrenciaEntrada
+from app.webhook import conferir_segredo
 from app.webhook import router as webhook_router
 
 app = FastAPI(title="Fila do Síndico — Serviço de IA", version="0.1.0")
@@ -15,6 +16,12 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.post("/classificar", response_model=Classificacao)
+# Mesmo segredo do webhook (SQUAD1-125): sem ele, qualquer pessoa gastaria a cota da Gemini.
+# Nenhuma parte do sistema chama esta rota; ela serve para testar à mão.
+@app.post(
+    "/classificar",
+    response_model=Classificacao,
+    dependencies=[Depends(conferir_segredo)],
+)
 def classificar_ocorrencia(ocorrencia: OcorrenciaEntrada) -> Classificacao:
     return classificar(ocorrencia).classificacao
