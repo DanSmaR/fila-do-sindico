@@ -122,9 +122,8 @@ os da justificativa usam `TestModel` e `FunctionModel`.
    uv run python -c "from app.justificativa import justificar; print(justificar('Infiltração no teto do banheiro, pingando no quarto', 'Bloco B, 302', 'alta'))"
    ```
 
-3. A classificação inteira: suba o serviço (`uv run uvicorn app.main:app --reload --port 8000`)
-   e chame com o mesmo segredo do webhook (o `WEBHOOK_SECRET` do `.env`). Sem ele, a rota
-   responde **401**: aberta, qualquer pessoa gastaria a cota da Gemini (SQUAD1-125).
+3. A classificação inteira: suba o serviço (`uv run uvicorn app.main:app --reload --port 8000`) e chame com o mesmo segredo do webhook (o `WEBHOOK_SECRET` do `.env`).
+   Sem ele, a rota responde **401**: aberta, qualquer pessoa gastaria a cota da Gemini (SQUAD1-125).
 
    ```bash
    curl -s localhost:8000/classificar -H 'Content-Type: application/json' \
