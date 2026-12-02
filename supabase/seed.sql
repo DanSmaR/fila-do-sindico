@@ -448,5 +448,29 @@ begin
       (c.id, v_gestora, 'novo', 'delegado', v_delegada),
       (c.id, null, 'delegado', 'concluido', v_concluida);
   end loop;
+
+  -- Os comentários são fictícios e escritos para ajudar casos parecidos: podem aparecer na
+  -- página da tarefa (SQUAD1-118). A coluna só existe depois da SQUAD1-118; antes dela, nada
+  -- muda. Vale também para os casos que já existiam, então rodar o bloco de novo depois da 118
+  -- marca os que ficaram sem.
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'delegacoes'
+      and column_name = 'comentario_compartilhavel'
+  ) then
+    execute $marcar$
+      update public.delegacoes
+      set comentario_compartilhavel = true
+      where situacao = 'concluida'
+        and comentario is not null
+        and not comentario_compartilhavel
+        and ocorrencia_id in (
+          '00000000-0000-0000-0000-00000000e101', '00000000-0000-0000-0000-00000000e102',
+          '00000000-0000-0000-0000-00000000e103', '00000000-0000-0000-0000-00000000e104',
+          '00000000-0000-0000-0000-00000000e105', '00000000-0000-0000-0000-00000000e106',
+          '00000000-0000-0000-0000-00000000e107', '00000000-0000-0000-0000-00000000e108'
+        )
+    $marcar$;
+  end if;
 end
 $casos$;
