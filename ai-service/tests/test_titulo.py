@@ -88,13 +88,19 @@ def test_instrucoes_pedem_o_titulo_com_o_limite_e_sem_dado_pessoal():
     assert "Não repita nomes, telefones, e-mails, documentos nem números de unidade" in instrucoes
 
 
-def test_contrato_do_post_classificar_nao_muda():
+def test_contrato_do_post_classificar_nao_muda(monkeypatch):
     # O título fica no resultado interno: o banco e o front continuam com os três campos.
     from fastapi.testclient import TestClient
 
     from app.main import app
 
-    resposta = TestClient(app).post("/classificar", json={"descricao": "Lâmpada queimada"})
+    # Com o segredo, para valer também depois da SQUAD1-125, que protege a rota.
+    monkeypatch.setattr(settings, "webhook_secret", "segredo-de-teste")
+    resposta = TestClient(app).post(
+        "/classificar",
+        json={"descricao": "Lâmpada queimada"},
+        headers={"X-Webhook-Secret": "segredo-de-teste"},
+    )
 
     assert set(resposta.json()) == {"urgencia", "categoria", "justificativa"}
 
