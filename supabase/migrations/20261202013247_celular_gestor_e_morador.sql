@@ -324,8 +324,78 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- 5. Permissões
+-- 5. Consulta de disponibilidade de celular para o cadastro de morador
+-- ---------------------------------------------------------------------------
+-- O Supabase Auth (signUp) mascara exceções vindas de triggers em um erro genérico
+-- ("Database error saving new user"). Esta função permite ao front checar duplicidade
+-- antes do signUp sem expor nenhum dado pessoal; a trava definitiva continua em
+-- handle_new_user() e aprovar_solicitacao_vinculo().
+
+create or replace function public.celular_morador_disponivel(
+  p_condominio_id uuid,
+  p_celular text
+)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_celular text;
+begin
+  if p_condominio_id is null or not public.condominio_aceita_cadastro(p_condominio_id) then
+    raise exception using errcode = '22023',
+      message = 'O condomínio informado não aceita novos cadastros.';
+  end if;
+
+  if p_celular is null or pg_catalog.octet_length(p_celular) > 64 then
+    raise exception using errcode = '22023',
+      message = 'Celular inválido: informe DDD e número de celular válido.';
+  end if;
+
+  v_celular := private.normalizar_celular_whatsapp(p_celular);
+  if v_celular is null then
+    raise exception using errcode = '22023',
+      message = 'Celular inválido: informe DDD e número de celular válido.';
+  end if;
+
+  return not exists (
+    select 1
+    from public.profiles p
+    where p.celular = v_celular
+      and (
+        exists (
+          select 1
+          from public.vinculos v
+          where v.usuario_id = p.id
+            and v.condominio_id = p_condominio_id
+            and v.tipo = 'morador'
+            and v.status = 'ativo'
+            and v.inicio_vigencia <= current_date
+            and (v.fim_vigencia is null or v.fim_vigencia >= current_date)
+        )
+        or exists (
+          select 1
+          from public.solicitacoes_vinculo s
+          where s.solicitante_id = p.id
+            and s.condominio_id = p_condominio_id
+            and s.tipo_solicitado = 'morador'
+            and s.status = 'pendente'
+        )
+      )
+  );
+end;
+$$;
+
+comment on function public.celular_morador_disponivel(uuid, text) is
+  'Informa se o celular está livre para novo cadastro de morador no condomínio (sem vínculo ativo nem solicitação pendente), retornando apenas boolean.';
+
+-- ---------------------------------------------------------------------------
+-- 6. Permissões
 -- ---------------------------------------------------------------------------
 -- Não conceder update(celular) para authenticated: evita burlar normalização e unicidade direto via API.
 -- Leitura para service_role prepara alertas (S3.3) e identificação pelo WhatsApp (Sprint 4).
+revoke all on function public.celular_morador_disponivel(uuid, text) from public, anon, authenticated;
+grant execute on function public.celular_morador_disponivel(uuid, text) to anon, authenticated;
 grant select on public.profiles, public.vinculos to service_role;
