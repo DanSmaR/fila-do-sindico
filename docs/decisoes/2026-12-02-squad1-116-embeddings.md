@@ -28,8 +28,8 @@ Data: 02/12/2026
 
 ## Contrato suposto da SQUAD1-108
 
-Esta tarefa depende da SQUAD1-108, que ainda não existe. O ai-service usa este formato; se a 108
-mudar algo, esta PR acompanha.
+Esta tarefa depende da SQUAD1-108, que ainda não existe.
+O ai-service usa este formato; se a 108 mudar algo, esta PR acompanha.
 
 | Objeto | Formato |
 | --- | --- |
@@ -38,6 +38,5 @@ mudar algo, esta PR acompanha.
 | `ocorrencias_sem_embedding(p_limite integer) returns setof uuid` | Só a `service_role`. Sem embedding, ou concluídas cujo embedding ainda não tem a conclusão, das mais antigas para as mais novas |
 | `private.casos_parecidos(p_ocorrencia_id uuid, p_gestor_id uuid) returns table (ocorrencia_id uuid, semelhanca double precision)` | Uso interno, para a busca do gestor e para a página da tarefa (SQUAD1-118): até 3 ocorrências com status `concluido` **no momento da busca**, só dos condomínios em que `p_gestor_id` tem vínculo de gestor ativo e vigente, acima da semelhança mínima. Se a própria ocorrência não for da carteira dele, nada. Na busca do gestor, `p_gestor_id` é quem chama (`auth.uid()`), depois de conferir que ele vê a ocorrência; na página da tarefa, é quem delegou (`delegacoes.criado_por`) |
 
-**Por que o síndico é parâmetro (revisor-rls):** "os condomínios dos gestores do condomínio da
-ocorrência" vazaria casos quando um condomínio tem dois gestores e um deles administra um
-condomínio a mais. Com o síndico como parâmetro, cada um vê só a própria carteira.
+**Por que o síndico é parâmetro (revisor-rls):** "os condomínios dos gestores do condomínio da ocorrência" vazaria casos quando um condomínio tem dois gestores e um deles administra um condomínio a mais.
+Com o síndico como parâmetro, cada um vê só a própria carteira.

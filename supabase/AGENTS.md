@@ -138,10 +138,9 @@ no encerramento.
   e fica sem prioridade ("Aguardando triagem"). A rede de segurança é `classificar_pendentes()`,
   que o painel do gestor chama ao abrir (mesmo Vault e mesmo segredo, rota
   `<ai_service_url>/classificar-pendentes`).
-- O gatilho `embedding_ao_concluir` (`after update of status` em `ocorrencias`, só quando muda
-  para `concluido`) chama `private.avisar_ai_service_conclusao()`, que envia só `{id}` para
-  `<ai_service_url>/embedding`, com o mesmo Vault e o mesmo segredo (SQUAD1-116). Sem Vault ou com
-  falha no `pg_net`, a conclusão segue normal. No máximo um aviso a cada 10 minutos por ocorrência (`private.embedding_conclusao_controle`).
+- O gatilho `embedding_ao_concluir` (`after update of status` em `ocorrencias`, só quando muda para `concluido`) chama `private.avisar_ai_service_conclusao()`, que envia só `{id}` para `<ai_service_url>/embedding`, com o mesmo Vault e o mesmo segredo (SQUAD1-116).
+  Sem Vault ou com falha no `pg_net`, a conclusão segue normal.
+  No máximo um aviso a cada 10 minutos por ocorrência (`private.embedding_conclusao_controle`).
 - O schema `private` guarda funções internas: sem acesso para `anon` e `authenticated` e fora da API.
 - O Supabase dá a `anon` e `authenticated` acesso ao schema `net` do `pg_net`, onde o segredo fica
   até o envio, e uma migração não consegue tirar. Ele só fica protegido porque a API não expõe `net`:
@@ -149,8 +148,8 @@ no encerramento.
 
 | Função | Quem pode |
 | --- | --- |
-| `gravar_classificacao(p_ocorrencia_id, p_urgencia, p_categoria, p_justificativa, p_origem, p_modelo_versao)` | só a `service_role` (o ai-service; o front nunca chama). `p_urgencia`: `urgente`, `alta`, `normal` ou `baixa`. `p_origem`: `ia`, `regra`, `ia+trava` ou `regra+trava`. `p_modelo_versao` é opcional. Grava o histórico em `classificacoes_ia` (`status_processamento = 'sucesso'`) e atualiza `categoria_atual` e `urgencia_atual`; se o gestor já definiu a prioridade (`definir_prioridade_ocorrencia`), a urgência dele fica. Se a ocorrência já foi classificada, devolve a classificação existente sem mudar nada |
 | `dados_do_embedding(p_ocorrencia_id)` | só a `service_role` (o ai-service; o front nunca chama). Devolve um JSON com `status`, `local`, `descricao` e `comentario` (o da última delegação `concluida`, ou nulo). Nulo se a ocorrência não existe. Nada de quem registrou, do funcionário nem do condomínio (SQUAD1-116) |
+| `gravar_classificacao(p_ocorrencia_id, p_urgencia, p_categoria, p_justificativa, p_origem, p_modelo_versao)` | só a `service_role` (o ai-service; o front nunca chama). `p_urgencia`: `urgente`, `alta`, `normal` ou `baixa`. `p_origem`: `ia`, `regra`, `ia+trava` ou `regra+trava`. `p_modelo_versao` é opcional. Grava o histórico em `classificacoes_ia` (`status_processamento = 'sucesso'`) e atualiza `categoria_atual` e `urgencia_atual`; se o gestor já definiu a prioridade (`definir_prioridade_ocorrencia`), a urgência dele fica. Se a ocorrência já foi classificada, devolve a classificação existente sem mudar nada |
 
 ## Estado atual
 
