@@ -15,12 +15,14 @@ uv add <pacote>          # nunca pip install
 ## Estrutura
 
 - `app/main.py` — rotas (`GET /health`, `POST /classificar`)
-- `app/webhook.py` — `POST /webhook`: aviso do gatilho do banco (segredo, 202, classificação em
-  segundo plano)
+- `app/webhook.py` — `POST /webhook`: aviso do gatilho do banco (segredo, 202, classificação e
+  embedding em segundo plano); `POST /embedding`: aviso da conclusão (SQUAD1-116)
 - `app/pendentes.py` — `POST /classificar-pendentes`: rede de segurança do webhook (até 20
-  ocorrências sem prioridade por chamada, em segundo plano)
+  ocorrências sem prioridade e até 20 sem embedding por chamada, em segundo plano)
 - `app/banco.py` — API REST do Supabase com a chave secreta (ler a ocorrência, chamar
-  `gravar_classificacao`)
+  `gravar_classificacao` e as funções do embedding)
+- `app/embedding.py` — embedding da ocorrência para os casos parecidos (`gemini-embedding-001`,
+  768 dimensões), ao registrar e ao concluir (SQUAD1-116)
 - `app/schemas.py` — contratos Pydantic de entrada e saída
 - `app/contrato.py` — urgências e categorias com as descrições (fonte única do contrato)
 - `app/classifier.py` — orquestração: trava → Decision 1 → regras de reserva → justificativa
