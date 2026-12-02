@@ -14,10 +14,11 @@ from app import justificativa
 from app.classifier import Justificador, classificar
 from app.config import settings
 from app.decisao import Decisao
-from app.justificativa import LIMITE_CARACTERES, justificar
+from app.justificativa import LIMITE_CARACTERES, TextosDaIA, justificar
 from app.schemas import OcorrenciaEntrada, Urgencia
 
 FRASE = "Infiltração no teto do banheiro pode piorar e danificar o apartamento de baixo."
+TITULO = "Infiltração no teto do banheiro"
 
 
 def responde(*frases: str) -> FunctionModel:
@@ -27,7 +28,9 @@ def responde(*frases: str) -> FunctionModel:
     def funcao(mensagens: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         recebidas.append(mensagens)
         frase = frases[min(len(recebidas), len(frases)) - 1]
-        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, {"frase": frase})])
+        return ModelResponse(
+            parts=[ToolCallPart(info.output_tools[0].name, {"frase": frase, "titulo": TITULO})]
+        )
 
     modelo = FunctionModel(funcao)
     modelo.recebidas = recebidas
@@ -46,9 +49,11 @@ def texto_enviado(mensagens: list[ModelMessage]) -> str:
 
 
 def test_resposta_valida_vira_a_frase():
-    modelo = TestModel(custom_output_args={"frase": f"  {FRASE}  "})
+    modelo = TestModel(custom_output_args={"frase": f"  {FRASE}  ", "titulo": f"  {TITULO}  "})
 
-    assert justificar("Infiltração no teto", "Bloco B", "alta", modelo=modelo) == FRASE
+    assert justificar("Infiltração no teto", "Bloco B", "alta", modelo=modelo) == TextosDaIA(
+        FRASE, TITULO
+    )
 
 
 def test_pergunta_leva_descricao_local_e_urgencia():
@@ -89,7 +94,9 @@ def test_instrucoes_mandam_nao_repetir_dado_pessoal():
 def test_resposta_invalida_pede_de_novo(invalida):
     modelo = responde(invalida, FRASE)
 
-    assert justificar("Infiltração no teto", None, "alta", modelo=modelo) == FRASE
+    assert justificar("Infiltração no teto", None, "alta", modelo=modelo) == TextosDaIA(
+        FRASE, TITULO
+    )
     assert len(modelo.recebidas) == 2
 
 
@@ -148,7 +155,9 @@ def decisor_alta(descricao: str, local: str | None) -> Decisao:
 
 def test_classificar_usa_a_frase_da_gemini(com_chave, monkeypatch):
     monkeypatch.setattr(
-        justificativa, "criar_modelo", lambda: TestModel(custom_output_args={"frase": FRASE})
+        justificativa,
+        "criar_modelo",
+        lambda: TestModel(custom_output_args={"frase": FRASE, "titulo": TITULO}),
     )
 
     resultado = classificar(
@@ -189,9 +198,9 @@ def justificar_espiao() -> Justificador:
     """Registra as chamadas. Exceção não serviria: o classificar() a engole e usa o motivo."""
     chamadas: list[str] = []
 
-    def justificar(descricao: str, local: str | None, urgencia: Urgencia) -> str:
+    def justificar(descricao: str, local: str | None, urgencia: Urgencia) -> TextosDaIA:
         chamadas.append(descricao)
-        return FRASE
+        return TextosDaIA(FRASE, TITULO)
 
     justificar.chamadas = chamadas
     return justificar
