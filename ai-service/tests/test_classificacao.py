@@ -10,6 +10,7 @@ from app.classifier import classificar
 from app.config import settings
 from app.contrato import CATEGORIAS, URGENCIAS
 from app.decisao import Decisao, DecisaoIndisponivel, decidir
+from app.justificativa import TextosDaIA
 from app.schemas import OcorrenciaEntrada
 
 
@@ -114,7 +115,7 @@ def test_justificativa_recebe_a_urgencia_final(com_chave):
 
     def justificar(descricao, local, urgencia):
         recebido.append((descricao, local, urgencia))
-        return "  Cheiro de gás é risco de explosão.  "
+        return TextosDaIA("  Cheiro de gás é risco de explosão.  ", "Cheiro de gás na escada")
 
     resultado = classificar(
         entrada("Cheiro de gás na escada", "Bloco A"),
@@ -142,7 +143,7 @@ def test_justificativa_vazia_usa_o_motivo_padrao(com_chave):
     resultado = classificar(
         entrada("Infiltração no teto"),
         decisor=decisor_fixo(),
-        justificar=lambda descricao, local, urgencia: "   ",
+        justificar=lambda descricao, local, urgencia: TextosDaIA("   ", ""),
     )
 
     assert resultado.classificacao.justificativa == "Classificada como Alta pela IA."

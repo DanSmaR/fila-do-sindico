@@ -8,8 +8,8 @@
   a IA fora. Sem rede.
 - ia, "sistema completo (IA + trava)": o classificar() de verdade, com o Decision 1.
   Precisa de LLM_API_KEY no ai-service/.env.
-  A justificativa (System 2) não entra na avaliação: um justificar falso devolve "", para não
-  gastar cota. Pausa de 2 s entre os casos.
+  A justificativa e o título (System 2) não entram na avaliação: um justificar falso devolve
+  textos vazios, para não gastar cota. Pausa de 2 s entre os casos.
 
 Resumo em Markdown no terminal; o detalhe vai para
 tests/gabarito/resultados/AAAA-MM-DD-<sistema>-<rotulo>.json.
@@ -25,6 +25,7 @@ from pathlib import Path
 
 from app.classifier import classificar
 from app.config import settings
+from app.justificativa import TextosDaIA
 from app.schemas import OcorrenciaEntrada
 from app.trava import aplicar_trava
 from scripts.metricas import NOMES_DOS_SISTEMAS, Previsto, calcular, resumo_markdown
@@ -33,8 +34,8 @@ PASTA_GABARITO = Path(__file__).resolve().parent.parent / "tests" / "gabarito"
 PAUSA_IA_SEGUNDOS = 2.0
 
 
-def _sem_justificativa(descricao: str, local: str | None, urgencia: str) -> str:
-    return ""
+def _sem_justificativa(descricao: str, local: str | None, urgencia: str) -> TextosDaIA:
+    return TextosDaIA(frase="", titulo="")
 
 
 def prever(caso: dict, sistema: str) -> Previsto:

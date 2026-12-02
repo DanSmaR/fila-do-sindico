@@ -37,3 +37,7 @@ class ResultadoClassificacao(BaseModel):
     # Confiança do Decision 1 (0 a 1). None quando as regras decidiram. Por enquanto só vai
     # para o log: gravar no banco fica para a Sprint 3 (precisa de migração).
     confianca: float | None = None
+    # Título curto (SQUAD1-113): da IA ou, sem ela, as primeiras palavras do relato. Fica fora
+    # da Classificacao para não mudar o contrato do POST /classificar; o banco guarda pela
+    # SQUAD1-105.
+    titulo: str
