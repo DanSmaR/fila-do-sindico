@@ -1,8 +1,17 @@
+import pytest
 from fastapi.testclient import TestClient
 
+from app.config import settings
 from app.main import app
 
-client = TestClient(app)
+SEGREDO = "segredo-de-teste"
+
+client = TestClient(app, headers={"X-Webhook-Secret": SEGREDO})
+
+
+@pytest.fixture(autouse=True)
+def segredo(monkeypatch):
+    monkeypatch.setattr(settings, "webhook_secret", SEGREDO)
 
 
 def test_health():
@@ -76,3 +85,25 @@ def test_sem_palavra_chave_e_normal():
         "categoria": "outros",
         "justificativa": "Regra provisória: nenhuma palavra-chave reconhecida.",
     }
+
+
+# --- Segredo (SQUAD1-125) -----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "cabecalhos", [{}, {"X-Webhook-Secret": "outro"}, {"X-Webhook-Secret": ""}]
+)
+def test_classificar_sem_o_segredo_da_401(cabecalhos):
+    resposta = TestClient(app).post(
+        "/classificar", json={"descricao": "Cano vazando"}, headers=cabecalhos
+    )
+    assert resposta.status_code == 401
+
+
+def test_servidor_sem_segredo_recusa_o_classificar(monkeypatch):
+    monkeypatch.setattr(settings, "webhook_secret", "")
+    assert client.post("/classificar", json={"descricao": "Cano vazando"}).status_code == 401
+
+
+def test_health_continua_sem_segredo():
+    assert TestClient(app).get("/health").status_code == 200

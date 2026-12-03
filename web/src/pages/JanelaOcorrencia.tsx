@@ -1,9 +1,10 @@
 import { Building2, Clock, MapPin, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import type { Urgencia } from '../lib/prioridade'
 import { dataCompleta, tempoRelativo } from '../lib/tempo'
 import { tituloDaOcorrencia } from '../lib/tituloDaOcorrencia'
-import { EtiquetaPrioridade, type Urgencia } from './PrioridadeNoCard'
+import { EtiquetaPrioridade } from './PrioridadeNoCard'
 import './DelegarOcorrencia.css'
 import './JanelaOcorrencia.css'
 

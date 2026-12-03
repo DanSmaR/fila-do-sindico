@@ -128,8 +128,12 @@
   cursor: pointer;
 }
 
-/* Filtro por condomínio (SQUAD1-31), acima da lista. */
-.quadro-filtro {
+/* Filtros por condomínio (SQUAD1-31) e por prioridade (SQUAD1-103), acima da lista. No
+   celular, um embaixo do outro quando não cabem lado a lado. */
+.quadro-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco-2) var(--espaco-4);
   margin-bottom: var(--espaco-4);
 }
 

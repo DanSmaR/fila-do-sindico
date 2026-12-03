@@ -1,21 +1,13 @@
 import { Sparkles, UserCheck } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { ROTULO_URGENCIA, URGENCIAS, type Urgencia } from '../lib/prioridade'
 
 // Prioridade no card do painel do gestor (SQUAD1-64): etiqueta, motivo e seletor.
 // Decisões da Riane (docs/decisoes/2026-11-25-squad1-64-prioridade-no-card.md): o painel atualiza ao recarregar; depois que o gestor
 // define a prioridade, o motivo dele aparece no lugar do da IA; o seletor salva ao escolher e o
 // motivo é opcional; a concluída que a IA não classificou fica sem etiqueta.
 
-export type Urgencia = 'urgente' | 'alta' | 'normal' | 'baixa'
-
-const URGENCIAS: Urgencia[] = ['urgente', 'alta', 'normal', 'baixa']
-
-const ROTULO_URGENCIA: Record<Urgencia, string> = {
-  urgente: 'Urgente',
-  alta: 'Alta',
-  normal: 'Normal',
-  baixa: 'Baixa',
-}
+export type { Urgencia }
 
 // Última decisão do gestor sobre a prioridade (tabela decisoes, acao 'definir_prioridade').
 export type DecisaoPrioridade = { autorId: string; justificativa: string | null }
