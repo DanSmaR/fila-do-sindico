@@ -1,10 +1,10 @@
-import { Building2, Clock, MapPin, X } from 'lucide-react'
+import { Building2, CircleCheck, Clock, MapPin, Repeat, Send, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Urgencia } from '../lib/prioridade'
 import { dataCompleta, tempoRelativo } from '../lib/tempo'
 import { tituloDaOcorrencia } from '../lib/tituloDaOcorrencia'
-import { EtiquetaPrioridade } from './PrioridadeNoCard'
+import { EtiquetaPrioridade, MotivoPrioridade, SeletorPrioridade, type DecisaoPrioridade } from './PrioridadeNoCard'
 import './DelegarOcorrencia.css'
 import './JanelaOcorrencia.css'
 
@@ -16,7 +16,7 @@ type Relato = {
   registrado_por_nome: string | null
   condominio_nome: string | null
   created_at: string
-  status: string
+  status: 'novo' | 'em_andamento' | 'delegado' | 'concluido'
   urgencia_atual: Urgencia | null
 }
 
@@ -34,6 +34,13 @@ export function JanelaOcorrencia({
   erro,
   status,
   motivoIA,
+  decisao,
+  meuId,
+  salvandoStatus,
+  erroStatus,
+  aoDefinirPrioridade,
+  aoConcluir,
+  aoDelegar,
   conclusao,
   autorConclusao,
   aoFechar,
@@ -43,6 +50,13 @@ export function JanelaOcorrencia({
   erro: string | null
   status?: string
   motivoIA?: string | null
+  decisao?: DecisaoPrioridade
+  meuId?: string
+  salvandoStatus: boolean
+  erroStatus?: string
+  aoDefinirPrioridade: (urgencia: Urgencia, motivo: string | null) => Promise<string | null>
+  aoConcluir: () => void
+  aoDelegar: () => void
   conclusao?: { nome: string; comentario: string | null }
   autorConclusao?: string
   aoFechar: () => void
@@ -91,7 +105,22 @@ export function JanelaOcorrencia({
   const prioridade = ocorrencia && (ocorrencia.urgencia_atual || ocorrencia.status !== 'concluido') && (
     <div className="detalhes-prioridade">
       <EtiquetaPrioridade urgencia={ocorrencia.urgencia_atual} />
-      {motivoIA && <p>{motivoIA}</p>}
+      <MotivoPrioridade
+        urgencia={ocorrencia.urgencia_atual}
+        motivoIA={motivoIA ?? null}
+        decisao={decisao}
+        meuId={meuId}
+        completo
+      />
+      <SeletorPrioridade
+        ocorrenciaId={ocorrencia.id}
+        concluida={ocorrencia.status === 'concluido'}
+        urgencia={ocorrencia.urgencia_atual}
+        decisao={decisao}
+        descricaoId="titulo-janela-ocorrencia"
+        aoDefinir={aoDefinirPrioridade}
+        naJanela
+      />
     </div>
   )
 
@@ -128,50 +157,83 @@ export function JanelaOcorrencia({
           <p className="estado-vazio detalhes-aviso">Ocorrência indisponível.</p>
         )}
         {ocorrencia && (
-          <div className="detalhes-colunas">
-            <div className="detalhes-conteudo">
-              {prioridade && <div className="detalhes-prioridade-celular">{prioridade}</div>}
-              <h2 id="titulo-janela-ocorrencia">{tituloDaOcorrencia(ocorrencia)}</h2>
-              <ul className="detalhes-metadados">
-                <li><MapPin size={16} aria-hidden /> {ocorrencia.local ?? 'Local não informado'}</li>
-                <li>
-                  <Clock size={16} aria-hidden />
-                  <time dateTime={ocorrencia.created_at} title={dataCompleta(ocorrencia.created_at)}>
-                    {tempoRelativo(ocorrencia.created_at)}
-                  </time>
-                </li>
-              </ul>
-              <section className="detalhes-secao" aria-labelledby="titulo-relato">
-                <h3 id="titulo-relato">Relatos</h3>
-                <div className="detalhes-texto">
-                  <p className="detalhes-relator">
-                    <strong>{relator ?? 'Pessoa não identificada'}</strong>
-                    {origem && <span> · via {origem}</span>}
-                  </p>
-                  <p>{ocorrencia.descricao}</p>
-                </div>
-              </section>
-              {ocorrencia.status === 'concluido' && (
-                <section className="detalhes-secao" aria-labelledby="titulo-conclusao">
-                  <h3 id="titulo-conclusao">O que foi feito</h3>
+          <div className="detalhes-corpo">
+            <div className="detalhes-colunas">
+              <div className="detalhes-conteudo">
+                <h2 id="titulo-janela-ocorrencia">{tituloDaOcorrencia(ocorrencia)}</h2>
+                <ul className="detalhes-metadados">
+                  <li><MapPin size={16} aria-hidden /> {ocorrencia.local ?? 'Local não informado'}</li>
+                  <li>
+                    <Clock size={16} aria-hidden />
+                    <time dateTime={ocorrencia.created_at} title={dataCompleta(ocorrencia.created_at)}>
+                      {tempoRelativo(ocorrencia.created_at)}
+                    </time>
+                  </li>
+                </ul>
+                <section className="detalhes-secao" aria-labelledby="titulo-relato">
+                  <h3 id="titulo-relato">Relatos</h3>
                   <div className="detalhes-texto">
-                    <p className="detalhes-autor">Conclusão por {conclusao?.nome ?? autorConclusao ?? 'pessoa não identificada'}.</p>
-                    <p>{conclusao?.comentario ?? 'Sem comentário.'}</p>
+                    <p className="detalhes-relator">
+                      <strong>{relator ?? 'Pessoa não identificada'}</strong>
+                      {origem && <span> · via {origem}</span>}
+                    </p>
+                    <p>{ocorrencia.descricao}</p>
                   </div>
                 </section>
-              )}
+                {ocorrencia.status === 'concluido' && (
+                  <section className="detalhes-secao" aria-labelledby="titulo-conclusao">
+                    <h3 id="titulo-conclusao">O que foi feito</h3>
+                    <div className="detalhes-texto">
+                      <p className="detalhes-autor">Conclusão por {conclusao?.nome ?? autorConclusao ?? 'pessoa não identificada'}.</p>
+                      <p>{conclusao?.comentario ?? 'Sem comentário.'}</p>
+                    </div>
+                  </section>
+                )}
+              </div>
+              <aside className="detalhes-resumo" aria-labelledby="titulo-resumo-ocorrencia">
+                <h3 id="titulo-resumo-ocorrencia">Detalhes</h3>
+                <dl>
+                  <dt>Status</dt>
+                  <dd>{status}</dd>
+                  {prioridade && <>
+                    <dt>Prioridade atual</dt>
+                    <dd>{prioridade}</dd>
+                  </>}
+                </dl>
+              </aside>
             </div>
-            <aside className="detalhes-resumo" aria-labelledby="titulo-resumo-ocorrencia">
-              <h3 id="titulo-resumo-ocorrencia">Detalhes</h3>
-              <dl>
-                <dt>Status</dt>
-                <dd>{status}</dd>
-                {prioridade && <>
-                  <dt className="detalhes-prioridade-desktop">Prioridade</dt>
-                  <dd className="detalhes-prioridade-desktop">{prioridade}</dd>
-                </>}
-              </dl>
-            </aside>
+            {ocorrencia.status !== 'concluido' && (
+              <footer className="detalhes-rodape">
+                <div className="detalhes-acoes">
+                  {erroStatus && <p role="alert" className="aviso aviso-erro">{erroStatus}</p>}
+                  {ocorrencia.status === 'delegado' && (
+                    <p className="campo-ajuda" id="detalhes-aviso-concluir">
+                      Ao concluir, o link da tarefa deixa de funcionar.
+                    </p>
+                  )}
+                  {ocorrencia.status === 'novo' ? (
+                    <button type="button" className="botao botao-principal" onClick={aoDelegar}>
+                      <Send size={16} aria-hidden /> Delegar
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="botao botao-principal"
+                        disabled={salvandoStatus}
+                        aria-describedby={ocorrencia.status === 'delegado' ? 'detalhes-aviso-concluir' : undefined}
+                        onClick={aoConcluir}
+                      >
+                        <CircleCheck size={16} aria-hidden /> {salvandoStatus ? 'Concluindo…' : 'Concluir'}
+                      </button>
+                      <button type="button" className="botao" disabled={salvandoStatus} onClick={aoDelegar}>
+                        <Repeat size={16} aria-hidden /> Trocar responsável
+                      </button>
+                    </>
+                  )}
+                </div>
+              </footer>
+            )}
           </div>
         )}
       </div>
