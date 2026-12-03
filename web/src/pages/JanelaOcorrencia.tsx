@@ -5,6 +5,7 @@ import type { Urgencia } from '../lib/prioridade'
 import { dataCompleta, tempoRelativo } from '../lib/tempo'
 import { tituloDaOcorrencia } from '../lib/tituloDaOcorrencia'
 import { EtiquetaPrioridade } from './PrioridadeNoCard'
+import { AtividadeOcorrencia } from './AtividadeOcorrencia'
 import './DelegarOcorrencia.css'
 import './JanelaOcorrencia.css'
 
@@ -160,6 +161,7 @@ export function JanelaOcorrencia({
                   </div>
                 </section>
               )}
+              <AtividadeOcorrencia key={ocorrencia.id} ocorrenciaId={ocorrencia.id} />
             </div>
             <aside className="detalhes-resumo" aria-labelledby="titulo-resumo-ocorrencia">
               <h3 id="titulo-resumo-ocorrencia">Detalhes</h3>
