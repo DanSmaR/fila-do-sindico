@@ -124,6 +124,10 @@
   margin-top: var(--espaco-3);
 }
 
+.quadro-cartao .quadro-status select {
+  cursor: pointer;
+}
+
 /* Filtros por condomínio (SQUAD1-31) e por prioridade (SQUAD1-103), acima da lista. No
    celular, um embaixo do outro quando não cabem lado a lado. */
 .quadro-filtros {
@@ -149,7 +153,7 @@
   font-size: var(--texto-sm);
 }
 
-.quadro-status select:disabled {
+.quadro-cartao .quadro-status select:disabled {
   opacity: 0.6;
   cursor: progress;
 }

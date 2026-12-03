@@ -51,6 +51,7 @@ Não liste migrações aqui: toda PR com migração mexeria no mesmo parágrafo.
 | `solicitacoes_vinculo` | Pré-cadastro do morador (criado pelo cadastro); o gestor do condomínio aprova ou recusa |
 | `documentos_comprobatorios` | Comprovantes no bucket privado `documentos`, caminho `<uid>/<arquivo>` |
 | `ocorrencias`, `anexos`, `classificacoes_ia`, `decisoes`, `historico_status` | Ocorrências, arquivos, sugestões da IA, decisões e mudanças de status |
+| `comentarios_ocorrencia` | Comentários internos do síndico em ocorrências (`texto` até 800 caracteres, `autor_id`, `created_at`). Somente inserção (gatilho da SQUAD1-91) e escrita só por `adicionar_comentario_ocorrencia` |
 | `funcionarios` | Contatos dos funcionários de cada condomínio, **sem conta nem login**, cadastrados pelo gestor para a delegação: `nome`, `celular` (só dígitos, `55` + DDD + 9 dígitos), `funcao` (texto livre), `ativo`, `criado_por`. Celular único entre os ativos do mesmo condomínio. Não usa `vinculos` |
 | `delegacoes` | Ocorrências delegadas a funcionários (US 3): `ocorrencia_id`, `condominio_id`, `funcionario_id` (do mesmo condomínio, garantido por chave composta), `situacao` (`ativa`, `concluida`, `revogada`), `comentario` do funcionário (até 800, só na conclusão), `criado_por` e as datas. Guarda só o hash do token (`token_hash`, SHA-256); o token puro nunca é gravado. Só uma delegação ativa por ocorrência |
 | `sugestoes_funcionario` | Funcionário sugerido pela IA para a ocorrência (SQUAD1-110): `funcionario_id` (nulo quando ninguém serve) e `motivo` (até 800). Só inserção; vale a mais recente, e só se o funcionário continuar ativo |
@@ -77,14 +78,15 @@ aponta para o morador que relatou ao gestor.
   ocorrência registrada por morador.
 - A lista pública de condomínios (`anon`) mostra só `id` e `nome`, e só de condomínios com gestor
   ativo: o front precisa usar `.select('id, nome')`.
-- O morador não vê a prioridade nem o motivo da IA, só o status. `urgencia_atual` e
-  `categoria_atual` ficam fora da leitura direta de `ocorrencias` para todo usuário logado
+- O morador não vê a prioridade, o motivo da IA nem o título curto, só o status. `urgencia_atual`,
+  `categoria_atual` e `titulo_curto` ficam fora da leitura direta de `ocorrencias` para todo usuário logado
   (permissão por coluna vale para o papel inteiro), e `classificacoes_ia` e `decisoes` só são
-  lidas pelo gestor ativo e pelo admin. O painel do gestor lê a lista com a prioridade pela função
-  `listar_ocorrencias_gestor()`. Um `.select('*')` ou com `urgencia_atual` em `ocorrencias` dá erro
+  lidas pelo gestor ativo e pelo admin. O painel do gestor lê a lista com a prioridade e o título curto pela função
+  `listar_ocorrencias_gestor()`. Um `.select('*')` ou com `urgencia_atual` ou `titulo_curto` em `ocorrencias` dá erro
   de permissão.
 - `ocorrencias` é liberada por coluna para `authenticated`: coluna nova que o front precise ler
   entra na migração com `grant select (coluna) on public.ocorrencias to authenticated`.
+- `comentarios_ocorrencia` só é lida pelo gestor ativo do condomínio (morador, visitante e admin não leem) e só é escrita por `adicionar_comentario_ocorrencia`.
 - `funcionarios` só é lida pelo gestor ativo do condomínio (morador, visitante e admin não leem) e
   só é escrita por `cadastrar_funcionario` e `desativar_funcionario`. Desativado continua na lista
   (`ativo = false`) e some da delegação; desativar não mexe em tarefas já delegadas. Edição e
@@ -119,6 +121,7 @@ Em ordem alfabética: a função nova entra no lugar dela, não no fim.
 
 | Função | Quem pode |
 | --- | --- |
+| `adicionar_comentario_ocorrencia(p_ocorrencia_id, p_texto)` | gestor ativo do condomínio. Grava comentário interno (até 800 caracteres, não aceita texto vazio nem só espaços) em qualquer ocorrência do condomínio e devolve o `id` |
 | `alterar_status_ocorrencia(p_ocorrencia_id, p_status)` | gestor ativo do condomínio. Muda só o status (`novo`, `em_andamento`, `concluido`; não aceita `delegado`, mas tira a ocorrência de `delegado`), preenche ou limpa `concluido_em`, grava em `historico_status` e **revoga a delegação ativa** ("assumir de volta") |
 | `aprovar_solicitacao_condominio(p_solicitacao_id)` | admin. Para depois da Sprint 1, quando o cadastro passar pela análise do admin |
 | `aprovar_solicitacao_vinculo(p_solicitacao_id)` | gestor ativo do condomínio |
@@ -132,7 +135,7 @@ Em ordem alfabética: a função nova entra no lugar dela, não no fim.
 | `delegar_ocorrencia(p_ocorrencia_id, p_funcionario_id)` | gestor ativo do condomínio. O funcionário precisa estar ativo e ser do mesmo condomínio; a ocorrência não pode estar concluída. Revoga a delegação anterior (trocar o responsável é delegar de novo), cria a nova, muda o status para `delegado` (com histórico), registra em `decisoes_responsavel` se seguiu a sugestão (o banco compara; o front não informa) e **devolve o token do link uma vez** (43 caracteres, base64url); o banco guarda só o hash |
 | `desativar_funcionario(p_funcionario_id)` | gestor ativo do condomínio do funcionário. Marca `ativo = false`; repetir não muda nada |
 | `encerrar_vinculo(p_vinculo_id, p_motivo)` | vínculo de gestor: admin; de morador ou funcionário: gestor do condomínio ou admin |
-| `listar_ocorrencias_gestor()` | qualquer usuário logado; devolve só as ocorrências dos condomínios em que quem chama é gestor ativo (para os outros, lista vazia), das mais novas para as mais antigas: `id`, `condominio_id`, `condominio_nome`, `local`, `descricao`, `status`, `urgencia_atual`, `categoria_atual`, `created_at`, `registrado_por_nome`, `concluido_em` |
+| `listar_ocorrencias_gestor()` | qualquer usuário logado; devolve só as ocorrências dos condomínios em que quem chama é gestor ativo (para os outros, lista vazia), das mais novas para as mais antigas: `id`, `condominio_id`, `condominio_nome`, `local`, `descricao`, `status`, `urgencia_atual`, `categoria_atual`, `created_at`, `registrado_por_nome`, `concluido_em`, `titulo_curto` |
 | `recusar_solicitacao_condominio(p_solicitacao_id, p_motivo)` | admin. Para depois da Sprint 1 |
 | `recusar_solicitacao_vinculo(p_solicitacao_id, p_motivo)` | gestor ativo do condomínio |
 | `registrar_ocorrencia(p_descricao, p_local, p_condominio_id)` | morador (ou funcionário) com vínculo ativo. Grava em nome de quem chama, com status `novo`. `p_local` é opcional; `p_condominio_id` só é exigido de quem tem vínculo ativo em mais de um condomínio |
@@ -159,7 +162,8 @@ no encerramento.
 
 | Função | Quem pode |
 | --- | --- |
-| `gravar_classificacao(p_ocorrencia_id, p_urgencia, p_categoria, p_justificativa, p_origem, p_modelo_versao)` | só a `service_role` (o ai-service; o front nunca chama). `p_urgencia`: `urgente`, `alta`, `normal` ou `baixa`. `p_origem`: `ia`, `regra`, `ia+trava` ou `regra+trava`. `p_modelo_versao` é opcional. Grava o histórico em `classificacoes_ia` (`status_processamento = 'sucesso'`) e atualiza `categoria_atual` e `urgencia_atual`; se o gestor já definiu a prioridade (`definir_prioridade_ocorrencia`), a urgência dele fica. Se a ocorrência já foi classificada, devolve a classificação existente sem mudar nada |
+| `dados_da_sugestao(p_ocorrencia_id)` | só a `service_role` (o ai-service; o front nunca chama). Devolve um JSON com o `status`, a `categoria` (`categoria_atual`) e os `funcionarios` ativos do condomínio da ocorrência (`id`, `nome`, `funcao` e `tarefas_abertas`, que são as delegações `ativa`), em ordem de nome. Nulo se a ocorrência não existe. Não devolve o celular nem nada da delegação além da contagem (SQUAD1-119) |
+| `gravar_classificacao(p_ocorrencia_id, p_urgencia, p_categoria, p_justificativa, p_origem, p_modelo_versao, p_titulo_curto)` | só a `service_role` (o ai-service; o front nunca chama). `p_urgencia`: `urgente`, `alta`, `normal` ou `baixa`. `p_origem`: `ia`, `regra`, `ia+trava` ou `regra+trava`. `p_modelo_versao` e `p_titulo_curto` (até 80 caracteres) são opcionais. Grava o histórico em `classificacoes_ia` (`status_processamento = 'sucesso'`) e atualiza `categoria_atual`, `titulo_curto` e `urgencia_atual`; se o gestor já definiu a prioridade (`definir_prioridade_ocorrencia`), a urgência dele fica. Se a ocorrência já foi classificada, devolve a classificação existente sem mudar nada |
 | `gravar_sugestao_funcionario(p_ocorrencia_id, p_funcionario_id, p_motivo)` | só a `service_role` (o ai-service; o front nunca chama). Só com a ocorrência em `novo`. `p_funcionario_id` nulo quando ninguém serve; senão, precisa estar ativo e ser do mesmo condomínio. `p_motivo` é obrigatório, até 800 caracteres. Cada chamada grava outra linha em `sugestoes_funcionario` e devolve o `id` |
 
 ## Estado atual
