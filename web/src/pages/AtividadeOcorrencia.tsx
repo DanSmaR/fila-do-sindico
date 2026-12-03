@@ -152,11 +152,9 @@ export function AtividadeOcorrencia({ ocorrenciaId }: Readonly<{ ocorrenciaId: s
             value={comentario}
             onChange={(evento) => setComentario(evento.target.value)}
             readOnly={enviando}
-            aria-describedby="ajuda-comentario"
             required
           />
         </div>
-        <p className="campo-ajuda" id="ajuda-comentario">Visível apenas para gestores do condomínio.</p>
         {erroEnvio && <p role="alert" className="aviso aviso-erro">Não foi possível enviar o comentário. Tente novamente.</p>}
         <button type="submit" className="botao botao-principal" disabled={!podeEnviar}>
           {enviando ? 'Enviando…' : 'Comentar'}
