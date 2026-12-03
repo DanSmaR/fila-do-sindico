@@ -26,8 +26,8 @@ npm run build     # checagem de tipos + build
 - `src/lib/cnpj.ts` — máscara e limpeza de CNPJ.
 - `src/lib/celular.ts` — máscara do celular e conversão para o formato do WhatsApp
   (`5511999998888`, como o banco guarda).
-- `src/lib/sugestaoFuncionario.ts` — seleção da sugestão mais recente, formatação do card e
-  mensagens de erro na delegação.
+- `src/lib/sugestaoFuncionario.ts` — seleção da sugestão mais recente, ordenação da janela
+  de delegar, responsáveis gestores e mensagens de erro na delegação e assunção.
 - `src/lib/tempo.ts` — tempo relativo e data completa para listas.
 - `src/lib/whatsapp.ts` — mensagem e links do WhatsApp e da tarefa, na delegação.
 

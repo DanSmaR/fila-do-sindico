@@ -1,6 +1,12 @@
 import { MessageCircle, Send } from 'lucide-react'
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
-import { mensagemDeErroDelegacao } from '../lib/sugestaoFuncionario'
+import {
+  funcionarioSugeridoAtivo,
+  mensagemDeErroAssumir,
+  mensagemDeErroDelegacao,
+  ordenarFuncionariosComSugestao,
+  type SugestaoDaOcorrencia,
+} from '../lib/sugestaoFuncionario'
 import { supabase } from '../lib/supabase'
 import { linkDaTarefa, linkDoWhatsApp, mensagemDaTarefa } from '../lib/whatsapp'
 import './DelegarOcorrencia.css'
@@ -30,9 +36,13 @@ type Props = {
   // faltar se a lista de delegações não carregou; a janela continua sendo a de troca.
   trocando?: boolean
   responsavelAtualId?: string
+  // Sugestão mais recente gravada pela IA e estado "Eu cuido" (SQUAD1-121).
+  sugestao?: SugestaoDaOcorrencia
+  jaSouResponsavel?: boolean
   // Quando já foi delegada direto pelo card (SQUAD1-120), abre direto na etapa do WhatsApp.
   delegadoInicial?: { nome: string; whatsapp: string }
   aoDelegar: (ocorrenciaId: string) => void
+  aoAssumir?: (ocorrenciaId: string) => void
   aoFechar: () => void
 }
 
@@ -40,8 +50,11 @@ export function DelegarOcorrencia({
   ocorrencia,
   trocando = false,
   responsavelAtualId,
+  sugestao,
+  jaSouResponsavel = false,
   delegadoInicial,
   aoDelegar,
+  aoAssumir,
   aoFechar,
 }: Props) {
   const janela = useRef<HTMLDialogElement>(null)
@@ -50,6 +63,7 @@ export function DelegarOcorrencia({
   const [erroLista, setErroLista] = useState<string | null>(null)
   const [escolhido, setEscolhido] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const [assumindo, setAssumindo] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [delegado, setDelegado] = useState<{ nome: string; whatsapp: string } | null>(
     delegadoInicial ?? null,
@@ -59,9 +73,10 @@ export function DelegarOcorrencia({
     janela.current?.showModal()
   }, [])
 
-  // O RLS devolve só os funcionários dos condomínios em que o gestor tem vínculo ativo.
+  // O RLS devolve só os funcionários ativos dos condomínios em que o gestor tem vínculo ativo.
   useEffect(() => {
     if (delegadoInicial) return
+    let ativo = true
     supabase
       .from('funcionarios')
       .select('id, nome, celular, funcao')
@@ -70,18 +85,32 @@ export function DelegarOcorrencia({
       .order('nome')
       .returns<Funcionario[]>()
       .then(({ data, error }) => {
+        if (!ativo) return
         if (error) {
           console.error('Erro ao carregar os funcionários', error)
           setErroLista('Não foi possível carregar os funcionários.')
         } else {
           setFuncionarios(data)
+          const sugeridoAtivoId = funcionarioSugeridoAtivo(data, sugestao)
+          if (sugeridoAtivoId) {
+            setEscolhido((atual) => atual || sugeridoAtivoId)
+          }
         }
         setCarregando(false)
       })
-  }, [ocorrencia.condominio_id, delegadoInicial])
+    return () => {
+      ativo = false
+    }
+  }, [ocorrencia.condominio_id, delegadoInicial, sugestao])
+
+  const sugeridoId = funcionarioSugeridoAtivo(funcionarios, sugestao)
+  const funcionariosOrdenados = ordenarFuncionariosComSugestao(funcionarios, sugestao)
+  const mostrarMotivoSemSugestao =
+    sugestao?.tipo === 'sem_sugestao' && !sugestao.funcionarioDesativado
 
   async function delegar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault()
+    if (enviando || assumindo) return
     setErro(null)
     const funcionario = funcionarios.find((f) => f.id === escolhido)
     if (!funcionario) {
@@ -112,6 +141,25 @@ export function DelegarOcorrencia({
     })
     setDelegado({ nome: funcionario.nome, whatsapp: linkDoWhatsApp(funcionario.celular, texto) })
     aoDelegar(ocorrencia.id)
+  }
+
+  async function assumir() {
+    if (assumindo || enviando || jaSouResponsavel) return
+    setErro(null)
+    setAssumindo(true)
+    const { error } = await supabase.rpc('assumir_ocorrencia', {
+      p_ocorrencia_id: ocorrencia.id,
+    })
+    setAssumindo(false)
+
+    if (error) {
+      console.error('Erro ao assumir a ocorrência', error)
+      setErro(mensagemDeErroAssumir(error))
+      return
+    }
+
+    aoAssumir?.(ocorrencia.id)
+    janela.current?.close()
   }
 
   return (
@@ -155,30 +203,45 @@ export function DelegarOcorrencia({
               {erroLista}
             </p>
           )}
+          {!carregando && !erroLista && mostrarMotivoSemSugestao && (
+            <div className="janela-sem-sugestao">
+              <p className="janela-sem-sugestao-titulo">Sem sugestão de funcionário</p>
+              <p className="janela-sem-sugestao-motivo">{sugestao.motivo}</p>
+            </div>
+          )}
           {!carregando && !erroLista && funcionarios.length === 0 && (
             <p className="estado-vazio">Nenhum funcionário ativo cadastrado neste condomínio.</p>
           )}
-          {funcionarios.length > 0 && (
+          {funcionariosOrdenados.length > 0 && (
             <fieldset className="janela-funcionarios">
               <legend className="campo-rotulo">Para quem?</legend>
-              {funcionarios.map((f) => (
-                <label key={f.id} className="janela-opcao">
-                  <input
-                    type="radio"
-                    name="funcionario"
-                    value={f.id}
-                    checked={escolhido === f.id}
-                    onChange={() => setEscolhido(f.id)}
-                  />
-                  <span>
-                    <span className="janela-opcao-nome">{f.nome}</span>
-                    <span className="cartao-meta">
-                      {f.funcao}
-                      {f.id === responsavelAtualId && ' · responsável atual'}
+              {funcionariosOrdenados.map((f) => {
+                const ehSugerido = f.id === sugeridoId
+                return (
+                  <label key={f.id} className="janela-opcao">
+                    <input
+                      type="radio"
+                      name="funcionario"
+                      value={f.id}
+                      checked={escolhido === f.id}
+                      onChange={() => setEscolhido(f.id)}
+                    />
+                    <span>
+                      <span className="janela-opcao-cabecalho">
+                        <span className="janela-opcao-nome">{f.nome}</span>
+                        {ehSugerido && <span className="janela-sugerido-etiqueta">Sugerido</span>}
+                      </span>
+                      <span className="cartao-meta">
+                        {f.funcao}
+                        {f.id === responsavelAtualId && ' · responsável atual'}
+                      </span>
+                      {ehSugerido && sugestao?.tipo === 'sugerido' && (
+                        <span className="janela-sugestao-motivo">{sugestao.motivo}</span>
+                      )}
                     </span>
-                  </span>
-                </label>
-              ))}
+                  </label>
+                )
+              })}
             </fieldset>
           )}
 
@@ -189,6 +252,10 @@ export function DelegarOcorrencia({
             </p>
           )}
 
+          {jaSouResponsavel && (
+            <p className="campo-ajuda">Você já está cuidando desta ocorrência.</p>
+          )}
+
           {erro && (
             <p role="alert" className="aviso aviso-erro">
               {erro}
@@ -196,11 +263,28 @@ export function DelegarOcorrencia({
           )}
 
           <div className="janela-acoes">
-            <button type="button" className="botao" onClick={() => janela.current?.close()}>
+            <button
+              type="button"
+              className="botao janela-eu-cuido"
+              disabled={enviando || assumindo || jaSouResponsavel}
+              onClick={() => void assumir()}
+            >
+              {assumindo ? 'Assumindo…' : 'Eu cuido'}
+            </button>
+            <button
+              type="button"
+              className="botao"
+              disabled={enviando || assumindo}
+              onClick={() => janela.current?.close()}
+            >
               Cancelar
             </button>
             {funcionarios.length > 0 && (
-              <button type="submit" className="botao botao-principal" disabled={enviando}>
+              <button
+                type="submit"
+                className="botao botao-principal"
+                disabled={enviando || assumindo || !escolhido}
+              >
                 <Send size={16} aria-hidden /> {enviando ? 'Delegando…' : trocando ? 'Trocar' : 'Delegar'}
               </button>
             )}
