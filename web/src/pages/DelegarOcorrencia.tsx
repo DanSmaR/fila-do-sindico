@@ -1,5 +1,6 @@
 import { MessageCircle, Send } from 'lucide-react'
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
+import { mensagemDeErroDelegacao } from '../lib/sugestaoFuncionario'
 import { supabase } from '../lib/supabase'
 import { linkDaTarefa, linkDoWhatsApp, mensagemDaTarefa } from '../lib/whatsapp'
 import './DelegarOcorrencia.css'
@@ -29,36 +30,30 @@ type Props = {
   // faltar se a lista de delegações não carregou; a janela continua sendo a de troca.
   trocando?: boolean
   responsavelAtualId?: string
+  // Quando já foi delegada direto pelo card (SQUAD1-120), abre direto na etapa do WhatsApp.
+  delegadoInicial?: { nome: string; whatsapp: string }
   aoDelegar: (ocorrenciaId: string) => void
   aoFechar: () => void
-}
-
-// Mensagens que a própria função delegar_ocorrencia escreve para o usuário.
-function mensagemDeErro(error: { code?: string; message: string }): string {
-  if (
-    (error.code === '22023' || error.code === '42501') &&
-    !error.message.startsWith('permission denied')
-  ) {
-    return error.message
-  }
-  return 'Não foi possível delegar a ocorrência. Tente de novo.'
 }
 
 export function DelegarOcorrencia({
   ocorrencia,
   trocando = false,
   responsavelAtualId,
+  delegadoInicial,
   aoDelegar,
   aoFechar,
 }: Props) {
   const janela = useRef<HTMLDialogElement>(null)
   const [funcionarios, setFuncionarios] = useState<Funcionario[]>([])
-  const [carregando, setCarregando] = useState(true)
+  const [carregando, setCarregando] = useState(!delegadoInicial)
   const [erroLista, setErroLista] = useState<string | null>(null)
   const [escolhido, setEscolhido] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
-  const [delegado, setDelegado] = useState<{ nome: string; whatsapp: string } | null>(null)
+  const [delegado, setDelegado] = useState<{ nome: string; whatsapp: string } | null>(
+    delegadoInicial ?? null,
+  )
 
   useEffect(() => {
     janela.current?.showModal()
@@ -66,6 +61,7 @@ export function DelegarOcorrencia({
 
   // O RLS devolve só os funcionários dos condomínios em que o gestor tem vínculo ativo.
   useEffect(() => {
+    if (delegadoInicial) return
     supabase
       .from('funcionarios')
       .select('id, nome, celular, funcao')
@@ -82,7 +78,7 @@ export function DelegarOcorrencia({
         }
         setCarregando(false)
       })
-  }, [ocorrencia.condominio_id])
+  }, [ocorrencia.condominio_id, delegadoInicial])
 
   async function delegar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault()
@@ -102,7 +98,7 @@ export function DelegarOcorrencia({
 
     if (error) {
       console.error('Erro ao delegar a ocorrência', error)
-      setErro(mensagemDeErro(error))
+      setErro(mensagemDeErroDelegacao(error))
       return
     }
 
