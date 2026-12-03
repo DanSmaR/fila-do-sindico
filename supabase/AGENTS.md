@@ -159,6 +159,7 @@ no encerramento.
 
 | Função | Quem pode |
 | --- | --- |
+| `dados_da_sugestao(p_ocorrencia_id)` | só a `service_role` (o ai-service; o front nunca chama). Devolve um JSON com o `status`, a `categoria` (`categoria_atual`) e os `funcionarios` ativos do condomínio da ocorrência (`id`, `nome`, `funcao` e `tarefas_abertas`, que são as delegações `ativa`), em ordem de nome. Nulo se a ocorrência não existe. Não devolve o celular nem nada da delegação além da contagem (SQUAD1-119) |
 | `gravar_classificacao(p_ocorrencia_id, p_urgencia, p_categoria, p_justificativa, p_origem, p_modelo_versao)` | só a `service_role` (o ai-service; o front nunca chama). `p_urgencia`: `urgente`, `alta`, `normal` ou `baixa`. `p_origem`: `ia`, `regra`, `ia+trava` ou `regra+trava`. `p_modelo_versao` é opcional. Grava o histórico em `classificacoes_ia` (`status_processamento = 'sucesso'`) e atualiza `categoria_atual` e `urgencia_atual`; se o gestor já definiu a prioridade (`definir_prioridade_ocorrencia`), a urgência dele fica. Se a ocorrência já foi classificada, devolve a classificação existente sem mudar nada |
 | `gravar_sugestao_funcionario(p_ocorrencia_id, p_funcionario_id, p_motivo)` | só a `service_role` (o ai-service; o front nunca chama). Só com a ocorrência em `novo`. `p_funcionario_id` nulo quando ninguém serve; senão, precisa estar ativo e ser do mesmo condomínio. `p_motivo` é obrigatório, até 800 caracteres. Cada chamada grava outra linha em `sugestoes_funcionario` e devolve o `id` |
 
