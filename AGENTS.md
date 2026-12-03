@@ -69,6 +69,8 @@ Detalhes, regras de acesso e funções em `supabase/AGENTS.md`.
 - `delegacoes`: ocorrência delegada a um funcionário pelo link do WhatsApp (US 3): `situacao`
   (`ativa`, `concluida`, `revogada`) e `comentario` do funcionário. Guarda só o hash do token;
   escrita só por funções
+- `comentarios_ocorrencia`: comentários internos do síndico nas ocorrências, visíveis só ao
+  gestor ativo do condomínio e gravados só por função
 - `sugestoes_funcionario`, `decisoes_responsavel` e `responsaveis_gestor`: quem a IA sugere para resolver, o que o síndico decidiu e o síndico responsável ("Eu cuido").
   Só o gestor lê
 - `comentarios_ocorrencia`: comentários internos do síndico nas ocorrências, visíveis só ao

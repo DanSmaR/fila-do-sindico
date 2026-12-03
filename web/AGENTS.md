@@ -34,7 +34,7 @@ npm run build     # checagem de tipos + build
 | Rota | Quem acessa | Tela |
 | --- | --- | --- |
 | `/login` | Público | Login |
-| `/quadro` | `gestor` | Quadro de ocorrências, com filtros por condomínio e por prioridade, e aprovação/recusa de cadastros pendentes |
+| `/quadro` | `gestor` | Quadro de ocorrências, com filtros por condomínio e por prioridade, e aprovação/recusa de cadastros pendentes. O parâmetro `?ocorrencia=<id>` abre o relato da ocorrência acima da fila |
 | `/condominios` | `gestor` | Cadastro (`rpc('cadastrar_condominio')`) e lista dos condomínios do gestor |
 | `/funcionarios` | `gestor` | Cadastro (`rpc('cadastrar_funcionario')`), lista e desativação (`rpc('desativar_funcionario')`) dos funcionários dos condomínios do gestor |
 | `/minhas-ocorrencias` | `morador` | Ocorrências do morador |

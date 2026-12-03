@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { useRedirecionarLogado } from '../auth/useRedirecionarLogado'
 import { MarcaCaixa } from '../components/MarcaCaixa'
@@ -7,13 +7,17 @@ import { MarcaCaixa } from '../components/MarcaCaixa'
 export function Login() {
   const { signIn } = useAuth()
   const destinoLogado = useRedirecionarLogado()
+  const { state } = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   if (destinoLogado) {
-    return <Navigate to={destinoLogado} replace />
+    const search = destinoLogado === '/quadro' && typeof state?.search === 'string'
+      ? state.search
+      : ''
+    return <Navigate to={{ pathname: destinoLogado, search }} replace />
   }
 
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
