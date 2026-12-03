@@ -1,0 +1,96 @@
+.atividade-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.atividade-evento {
+  display: grid;
+  grid-template-columns: calc(var(--espaco-12) + var(--espaco-6)) var(--espaco-2) minmax(0, 1fr);
+  column-gap: var(--espaco-3);
+  font-size: var(--texto-sm);
+}
+
+.atividade-evento:not(:last-child) {
+  padding-bottom: var(--espaco-3);
+}
+
+.atividade-marcador {
+  position: relative;
+  isolation: isolate;
+}
+
+.atividade-marcador::before {
+  content: '';
+  position: absolute;
+  inset: var(--espaco-2) 0 auto;
+  height: var(--espaco-2);
+  border-radius: var(--raio-pilula);
+  background: var(--cor-acao);
+  z-index: 1;
+}
+
+.atividade-evento:not(:last-child) .atividade-marcador::after {
+  content: '';
+  position: absolute;
+  inset: var(--espaco-2) auto calc(-1 * (var(--espaco-3) + var(--espaco-2))) 50%;
+  border-inline-start: var(--borda);
+}
+
+.atividade-horario,
+.atividade-evento > :last-child {
+  padding-top: var(--espaco-1);
+}
+
+.atividade-evento p,
+.atividade-formulario p {
+  margin: 0;
+}
+
+.atividade-horario {
+  color: var(--cor-texto-secundario);
+}
+
+.atividade-horario span {
+  display: block;
+  font-size: var(--texto-xs);
+}
+
+.atividade-autor {
+  color: var(--cor-texto-secundario);
+}
+
+.atividade-evento .atividade-comentario {
+  padding: var(--espaco-2) var(--espaco-3);
+  border-radius: var(--raio);
+  background: var(--cor-fundo);
+}
+
+.atividade-texto {
+  white-space: pre-wrap;
+}
+
+.atividade-formulario {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--espaco-2);
+  margin-top: var(--espaco-4);
+}
+
+.atividade-formulario p {
+  grid-column: 1 / -1;
+}
+
+.atividade-formulario .campo-ajuda {
+  grid-row: 2;
+}
+
+.atividade-formulario .botao {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.atividade-formulario textarea {
+  min-height: var(--altura-controle);
+}
