@@ -124,6 +124,10 @@
   margin-top: var(--espaco-3);
 }
 
+.quadro-cartao .quadro-status select {
+  cursor: pointer;
+}
+
 /* Filtro por condomínio (SQUAD1-31), acima da lista. */
 .quadro-filtro {
   margin-bottom: var(--espaco-4);
@@ -145,7 +149,7 @@
   font-size: var(--texto-sm);
 }
 
-.quadro-status select:disabled {
+.quadro-cartao .quadro-status select:disabled {
   opacity: 0.6;
   cursor: progress;
 }

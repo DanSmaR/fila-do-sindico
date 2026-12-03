@@ -1,9 +1,12 @@
 import { Clock, MessageSquareText, Repeat, Send, User, UserCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { supabase } from '../lib/supabase'
 import { dataCompleta, tempoRelativo } from '../lib/tempo'
+import { tituloDaOcorrencia } from '../lib/tituloDaOcorrencia'
 import { DelegarOcorrencia } from './DelegarOcorrencia'
+import { JanelaOcorrencia } from './JanelaOcorrencia'
 import {
   EtiquetaPrioridade,
   MotivoPrioridade,
@@ -22,6 +25,7 @@ type Ocorrencia = {
   condominio_id: string
   local: string | null
   descricao: string
+  titulo_curto?: string | null
   status: Status
   urgencia_atual: Urgencia | null
   created_at: string
@@ -46,7 +50,11 @@ type InfoDelegacao = {
   concluida?: { nome: string; comentario: string | null; concluidaEm: string }
 }
 
-type Conclusao = { ocorrencia_id: string; created_at: string }
+type Conclusao = {
+  ocorrencia_id: string
+  created_at: string
+  profiles: { nome: string } | null
+}
 
 function buscarDelegacoes() {
   return supabase
@@ -61,7 +69,7 @@ function buscarDelegacoes() {
 function buscarConclusoes() {
   return supabase
     .from('historico_status')
-    .select('ocorrencia_id, created_at')
+    .select('ocorrencia_id, created_at, profiles(nome)')
     .eq('status_novo', 'concluido')
     .returns<Conclusao[]>()
 }
@@ -189,6 +197,8 @@ function mensagemDaPrioridade(error: { code?: string; message: string }): string
 }
 
 export function OcorrenciasDoGestor() {
+  const [parametros, definirParametros] = useSearchParams()
+  const ocorrenciaId = parametros.get('ocorrencia')
   const { session } = useAuth()
   const meuId = session?.user.id
   const [itens, setItens] = useState<Ocorrencia[]>([])
@@ -200,6 +210,7 @@ export function OcorrenciasDoGestor() {
   const [delegando, setDelegando] = useState<Ocorrencia | null>(null)
   const [delegacoes, setDelegacoes] = useState<Record<string, InfoDelegacao>>({})
   const [erroDelegacoes, setErroDelegacoes] = useState(false)
+  const [conclusoes, setConclusoes] = useState<Conclusao[]>([])
   // Sobe a cada delegação ou troca de status, para recarregar responsáveis e comentários.
   const [versaoDelegacoes, setVersaoDelegacoes] = useState(0)
   const [motivosIA, setMotivosIA] = useState<Record<string, string | null>>({})
@@ -250,6 +261,7 @@ export function OcorrenciasDoGestor() {
       } else {
         setErroDelegacoes(false)
         setDelegacoes(porOcorrencia(delegacoesLidas.data ?? [], conclusoes.data ?? []))
+        setConclusoes(conclusoes.data ?? [])
       }
     })
     return () => {
@@ -346,10 +358,37 @@ export function OcorrenciasDoGestor() {
     COLUNAS.map((s) => [s, visiveis.filter((o) => o.status === s).sort(ordemNaColuna)]),
   ) as Record<Status, Ocorrencia[]>
 
+  function parametrosDaOcorrencia(id: string | null) {
+    const novos = new URLSearchParams(parametros)
+    if (id) novos.set('ocorrencia', id)
+    else novos.delete('ocorrencia')
+    return novos
+  }
+
+  const aberta = itens.find((o) => o.id === ocorrenciaId)
+  const conclusao = conclusoes
+    .filter((item) => item.ocorrencia_id === aberta?.id)
+    .reduce<Conclusao | undefined>(
+      (ultima, item) => !ultima || Date.parse(item.created_at) > Date.parse(ultima.created_at)
+        ? item
+        : ultima,
+      undefined,
+    )
+
   function cartao(o: Ocorrencia) {
     const concluida = delegacoes[o.id]?.concluida
+    const destino = parametrosDaOcorrencia(o.id)
     return (
-      <li key={o.id} className={o.status === 'concluido' ? 'cartao cartao-apagado' : 'cartao'}>
+      <li
+        key={o.id}
+        className={o.status === 'concluido' ? 'cartao cartao-apagado quadro-cartao' : 'cartao quadro-cartao'}
+        onClick={(evento) => {
+          if (!(evento.target instanceof Element)) return
+          if (evento.target.closest('a, button, label, select, textarea, input, summary')) return
+          if (window.getSelection()?.toString()) return
+          definirParametros(destino)
+        }}
+      >
         {/* A concluída que a IA não classificou fica sem etiqueta (decisão da Riane) */}
         {!(o.status === 'concluido' && !o.urgencia_atual) && (
           <EtiquetaPrioridade urgencia={o.urgencia_atual} />
@@ -359,7 +398,9 @@ export function OcorrenciasDoGestor() {
           {o.local && ` · ${o.local}`}
         </p>
         <p id={`descricao-${o.id}`} className="cartao-titulo quadro-descricao">
-          {o.descricao}
+          <Link className="quadro-link-ocorrencia" to={{ search: destino.toString() }}>
+            {tituloDaOcorrencia(o)}
+          </Link>
         </p>
         <p className="cartao-meta quadro-rodape">
           <span className="quadro-info">
@@ -388,9 +429,10 @@ export function OcorrenciasDoGestor() {
           decisao={decisoes[o.id]}
           aoDefinir={(urgencia, justificativa) => definirPrioridade(o.id, urgencia, justificativa)}
         />
-        <label className="quadro-status">
-          <span className="cartao-meta">Status</span>
+        <div className="quadro-status">
+          <label htmlFor={`status-${o.id}`} className="cartao-meta">Status</label>
           <select
+            id={`status-${o.id}`}
             value={o.status}
             aria-describedby={
               o.status === 'delegado'
@@ -412,7 +454,7 @@ export function OcorrenciasDoGestor() {
               </option>
             ))}
           </select>
-        </label>
+        </div>
         {o.status === 'delegado' && (
           <>
             <p className="cartao-meta quadro-info quadro-responsavel">
@@ -568,6 +610,20 @@ export function OcorrenciasDoGestor() {
             ))}
           </div>
         </>
+      )}
+
+      {ocorrenciaId !== null && (
+        <JanelaOcorrencia
+          key={ocorrenciaId}
+          ocorrencia={aberta}
+          carregando={carregando}
+          erro={erro}
+          status={aberta && ROTULO_STATUS[aberta.status]}
+          motivoIA={aberta ? motivosIA[aberta.id] : null}
+          conclusao={aberta && delegacoes[aberta.id]?.concluida}
+          autorConclusao={conclusao?.profiles?.nome}
+          aoFechar={() => definirParametros(parametrosDaOcorrencia(null), { replace: true })}
+        />
       )}
 
       {delegando && (
