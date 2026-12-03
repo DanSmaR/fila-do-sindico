@@ -57,6 +57,7 @@ Não liste migrações aqui: toda PR com migração mexeria no mesmo parágrafo.
 | `sugestoes_funcionario` | Funcionário sugerido pela IA para a ocorrência (SQUAD1-110): `funcionario_id` (nulo quando ninguém serve) e `motivo` (até 800). Só inserção; vale a mais recente, e só se o funcionário continuar ativo |
 | `decisoes_responsavel` | Cada decisão do síndico sobre quem resolve: `resultado` (`enviou_sugerido`, `trocou`, `assumiu` ou `sem_sugestao`), `sugestao_id`, `funcionario_id` (nulo em `assumiu`) e `autor_id`. Só inserção; para medir os acertos da IA, vale a primeira de cada ocorrência |
 | `responsaveis_gestor` | Síndico responsável pela ocorrência ("Eu cuido"): `gestor_id`, no máximo um por ocorrência. Um gatilho apaga a linha quando o status muda para `novo` ou `delegado`; em `concluido` ela fica. O funcionário responsável continua em `delegacoes` |
+| `embeddings_ocorrencia` | Vetor de 768 dimensões (`extensions.vector(768)`, `pgvector`) de cada ocorrência para busca de casos parecidos (SQUAD1-108): `ocorrencia_id`, `condominio_id`, `embedding`, `modelo`, `com_conclusao`, `updated_at`. Sem acesso direto pela API; leitura e escrita só por funções |
 
 Ainda não existem: `conversas` e `mensagens` (chat) e a escrita de anexos (entram com as
 histórias que usam). A ocorrência é criada só pelas funções `registrar_ocorrencia` (morador) e
@@ -100,6 +101,9 @@ aponta para o morador que relatou ao gestor.
 - Para mostrar a sugestão, o front usa só a linha mais recente de `sugestoes_funcionario` e confere se o funcionário está `ativo`.
   Se não estiver, não há sugestão: a linha anterior não volta a valer.
   No card, ela aparece só em `novo`; na janela de Delegar, sempre que ela abrir (o banco compara a escolha com a sugestão em qualquer status que permita delegar).
+- `embeddings_ocorrencia` não tem leitura nem escrita diretas pela API (`anon`, `authenticated` e
+  `service_role`). A busca `buscar_casos_parecidos` devolve até 3 ocorrências concluídas apenas da
+  carteira de condomínios em que quem chama é gestor ativo.
 
 ### Cadastro (`supabase.auth.signUp`, campo `options.data`)
 
@@ -126,6 +130,7 @@ Em ordem alfabética: a função nova entra no lugar dela, não no fim.
 | `aprovar_solicitacao_condominio(p_solicitacao_id)` | admin. Para depois da Sprint 1, quando o cadastro passar pela análise do admin |
 | `aprovar_solicitacao_vinculo(p_solicitacao_id)` | gestor ativo do condomínio |
 | `assumir_ocorrencia(p_ocorrencia_id)` | gestor ativo do condomínio ("Eu cuido"). Não vale para ocorrência concluída. Muda o status para `em_andamento` (com histórico), revoga a delegação ativa, grava quem chama em `responsaveis_gestor` e registra `assumiu` em `decisoes_responsavel`. Repetir com o mesmo gestor não muda nada |
+| `buscar_casos_parecidos(p_ocorrencia_id)` | gestor ativo do condomínio da ocorrência. Devolve até 3 ocorrências concluídas parecidas (semelhança cosseno `>= 0.72`, qualquer prioridade) apenas da carteira de condomínios do gestor autenticado: `ocorrencia_id`, `condominio_id`, `condominio_nome`, `titulo_curto`, `local`, `descricao`, `concluido_em`, `comentario_conclusao`, `semelhanca`. Sem caso parecido ou fora da carteira, devolve lista vazia |
 | `cadastrar_condominio(p_nome, p_cnpj)` | gestor. **Sprint 1:** cria o condomínio e o vínculo de gestor já ativo; CNPJ com 14 dígitos, único |
 | `cadastrar_funcionario(p_condominio_id, p_nome, p_celular, p_funcao)` | gestor ativo do condomínio. Devolve o `id`. `p_celular` só com dígitos (`5511999998888`; o front converte a máscara); nome até 120 e função até 60 caracteres (a função tira os espaços das pontas). Recusa celular já usado por um funcionário ativo do mesmo condomínio |
 | `celular_morador_disponivel(p_condominio_id, p_celular)` | visitante ou usuário logado (`anon` ou `authenticated`). Aceita condomínio aberto a cadastro e celular nos mesmos formatos do `handle_new_user()`; devolve `true` se o número não estiver em uso por morador ativo naquele condomínio, ou `false` caso contrário. Usada antes do `signUp` porque o Supabase Auth mascara erros de trigger; a trava definitiva continua no banco |
@@ -164,7 +169,9 @@ no encerramento.
 | --- | --- |
 | `dados_da_sugestao(p_ocorrencia_id)` | só a `service_role` (o ai-service; o front nunca chama). Devolve um JSON com o `status`, a `categoria` (`categoria_atual`) e os `funcionarios` ativos do condomínio da ocorrência (`id`, `nome`, `funcao` e `tarefas_abertas`, que são as delegações `ativa`), em ordem de nome. Nulo se a ocorrência não existe. Não devolve o celular nem nada da delegação além da contagem (SQUAD1-119) |
 | `gravar_classificacao(p_ocorrencia_id, p_urgencia, p_categoria, p_justificativa, p_origem, p_modelo_versao, p_titulo_curto)` | só a `service_role` (o ai-service; o front nunca chama). `p_urgencia`: `urgente`, `alta`, `normal` ou `baixa`. `p_origem`: `ia`, `regra`, `ia+trava` ou `regra+trava`. `p_modelo_versao` e `p_titulo_curto` (até 80 caracteres) são opcionais. Grava o histórico em `classificacoes_ia` (`status_processamento = 'sucesso'`) e atualiza `categoria_atual`, `titulo_curto` e `urgencia_atual`; se o gestor já definiu a prioridade (`definir_prioridade_ocorrencia`), a urgência dele fica. Se a ocorrência já foi classificada, devolve a classificação existente sem mudar nada |
+| `gravar_embedding_ocorrencia(p_ocorrencia_id, p_embedding, p_modelo, p_com_conclusao)` | só a `service_role` (o ai-service). Valida vetor real de 768 dimensões, sem `NaN`/infinitos nem vetor nulo, e grava ou substitui o embedding da ocorrência em `embeddings_ocorrencia` (`p_com_conclusao` opcional, padrão `false`) |
 | `gravar_sugestao_funcionario(p_ocorrencia_id, p_funcionario_id, p_motivo)` | só a `service_role` (o ai-service; o front nunca chama). Só com a ocorrência em `novo`. `p_funcionario_id` nulo quando ninguém serve; senão, precisa estar ativo e ser do mesmo condomínio. `p_motivo` é obrigatório, até 800 caracteres. Cada chamada grava outra linha em `sugestoes_funcionario` e devolve o `id` |
+| `ocorrencias_sem_embedding(p_limite)` | só a `service_role` (o ai-service). Lista até `p_limite` (padrão 20, teto 100) `id`s de ocorrências criadas há mais de 2 minutos que ainda não têm embedding ou já estão concluídas com `com_conclusao = false`, das mais antigas para as mais novas |
 
 ## Estado atual
 
