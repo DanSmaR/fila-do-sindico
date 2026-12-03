@@ -6,9 +6,12 @@ import { filtrarFila, TODOS } from '../lib/filtroFila'
 import { ROTULO_URGENCIA, URGENCIAS, type Urgencia } from '../lib/prioridade'
 import {
   mensagemDeErroDelegacao,
+  responsaveisGestorPorOcorrencia,
   rotuloFuncao,
   sugestoesPorOcorrencia,
   type FuncionarioSugerido,
+  type ResponsavelGestor,
+  type ResponsavelGestorLinha,
   type SugestaoDaOcorrencia,
   type SugestaoLinha,
 } from '../lib/sugestaoFuncionario'
@@ -92,6 +95,14 @@ function buscarSugestoes() {
       'id, ocorrencia_id, funcionario_id, motivo, created_at, funcionarios(id, nome, funcao, celular, ativo)',
     )
     .returns<SugestaoLinha[]>()
+}
+
+// Síndico responsável ("Eu cuido") em Em andamento e Concluído (SQUAD1-110 / SQUAD1-121).
+function buscarResponsaveisGestor() {
+  return supabase
+    .from('responsaveis_gestor')
+    .select('ocorrencia_id, gestor_id, profiles(nome)')
+    .returns<ResponsavelGestorLinha[]>()
 }
 
 // Uma ocorrência tem no máximo uma delegação ativa. O comentário só vale se a conclusão mais
@@ -232,6 +243,9 @@ export function OcorrenciasDoGestor() {
     delegado: { nome: string; whatsapp: string }
   } | null>(null)
   const [delegacoes, setDelegacoes] = useState<Record<string, InfoDelegacao>>({})
+  const [responsaveisGestor, setResponsaveisGestor] = useState<Record<string, ResponsavelGestor>>(
+    {},
+  )
   const [erroDelegacoes, setErroDelegacoes] = useState(false)
   const [conclusoes, setConclusoes] = useState<Conclusao[]>([])
   // Sobe a cada delegação ou troca de status, para recarregar responsáveis e comentários.
@@ -280,18 +294,21 @@ export function OcorrenciasDoGestor() {
   useEffect(() => {
     // Ignora a resposta de uma busca antiga, se outra troca já pediu uma nova.
     let ativo = true
-    Promise.all([buscarDelegacoes(), buscarConclusoes()]).then(([delegacoesLidas, conclusoes]) => {
-      if (!ativo) return
-      const error = delegacoesLidas.error ?? conclusoes.error
-      if (error) {
-        console.error('Erro ao carregar as delegações', error)
-        setErroDelegacoes(true)
-      } else {
-        setErroDelegacoes(false)
-        setDelegacoes(porOcorrencia(delegacoesLidas.data ?? [], conclusoes.data ?? []))
-        setConclusoes(conclusoes.data ?? [])
-      }
-    })
+    Promise.all([buscarDelegacoes(), buscarConclusoes(), buscarResponsaveisGestor()]).then(
+      ([delegacoesLidas, conclusoes, responsaveisLidos]) => {
+        if (!ativo) return
+        const error = delegacoesLidas.error ?? conclusoes.error ?? responsaveisLidos.error
+        if (error) {
+          console.error('Erro ao carregar as delegações', error)
+          setErroDelegacoes(true)
+        } else {
+          setErroDelegacoes(false)
+          setDelegacoes(porOcorrencia(delegacoesLidas.data ?? [], conclusoes.data ?? []))
+          setConclusoes(conclusoes.data ?? [])
+          setResponsaveisGestor(responsaveisGestorPorOcorrencia(responsaveisLidos.data ?? []))
+        }
+      },
+    )
     return () => {
       ativo = false
     }
@@ -463,6 +480,7 @@ export function OcorrenciasDoGestor() {
 
   function cartao(o: Ocorrencia) {
     const concluida = delegacoes[o.id]?.concluida
+    const responsavelGestor = responsaveisGestor[o.id]
     const destino = parametrosDaOcorrencia(o.id)
     const sugestao = o.status === 'novo' ? sugestoes[o.id] : undefined
     const funcaoSugerida =
@@ -559,11 +577,26 @@ export function OcorrenciasDoGestor() {
               type="button"
               className="botao quadro-delegar"
               aria-describedby={`descricao-${o.id}`}
-              onClick={() => setDelegando(o)}
+              onClick={(evento) => {
+                evento.stopPropagation()
+                setDelegando(o)
+              }}
             >
               <Repeat size={16} aria-hidden /> Trocar responsável
             </button>
           </>
+        )}
+        {o.status === 'em_andamento' && responsavelGestor && (
+          <p className="cartao-meta quadro-info quadro-responsavel">
+            <UserCheck size={14} aria-hidden />
+            Responsável: {responsavelGestor.gestorId === meuId ? 'você' : responsavelGestor.nome}
+          </p>
+        )}
+        {o.status === 'concluido' && !concluida && responsavelGestor && (
+          <p className="cartao-meta quadro-info quadro-responsavel">
+            <UserCheck size={14} aria-hidden />
+            Responsável: {responsavelGestor.gestorId === meuId ? 'você' : responsavelGestor.nome}
+          </p>
         )}
         {o.status === 'concluido' && concluida && (
           <div className="quadro-comentario">
@@ -775,9 +808,23 @@ export function OcorrenciasDoGestor() {
           ocorrencia={delegando}
           trocando={delegando.status === 'delegado'}
           responsavelAtualId={delegacoes[delegando.id]?.ativa?.funcionarioId}
+          sugestao={sugestoes[delegando.id]}
+          jaSouResponsavel={
+            delegando.status === 'em_andamento' &&
+            responsaveisGestor[delegando.id]?.gestorId === meuId
+          }
           aoDelegar={(id) => {
             setItens((atuais) =>
               atuais.map((o) => (o.id === id ? { ...o, status: 'delegado' } : o)),
+            )
+            setErroEnvio((atual) => (atual?.id === id ? null : atual))
+            setVersaoDelegacoes((v) => v + 1)
+          }}
+          aoAssumir={(id) => {
+            setItens((atuais) =>
+              atuais.map((o) =>
+                o.id === id ? { ...o, status: 'em_andamento', concluido_em: null } : o,
+              ),
             )
             setErroEnvio((atual) => (atual?.id === id ? null : atual))
             setVersaoDelegacoes((v) => v + 1)
