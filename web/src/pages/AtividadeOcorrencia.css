@@ -82,10 +82,6 @@
   grid-column: 1 / -1;
 }
 
-.atividade-formulario .campo-ajuda {
-  grid-row: 2;
-}
-
 .atividade-formulario .botao {
   grid-column: 2;
   grid-row: 1;
