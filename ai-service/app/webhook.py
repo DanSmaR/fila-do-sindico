@@ -22,6 +22,7 @@ from app.classifier import classificar
 from app.config import settings
 from app.embedding import atualizar_sem_derrubar
 from app.schemas import OcorrenciaEntrada
+from app.sugestao import sugerir_e_gravar
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,12 @@ def classificar_e_gravar(ocorrencia_id: UUID) -> None:
     except Exception:
         logger.exception("Falha ao classificar a ocorrência %s.", ocorrencia_id)
         return
-    # O embedding (SQUAD1-116) falha sozinho: a prioridade já está gravada.
+    # A sugestão de funcionário (SQUAD1-119) falha sozinha: a prioridade já está gravada.
+    try:
+        sugerir_e_gravar(ocorrencia_id)
+    except Exception:
+        logger.exception("Falha ao sugerir funcionário para a ocorrência %s.", ocorrencia_id)
+    # O embedding (SQUAD1-116) também falha sozinho.
     atualizar_sem_derrubar(ocorrencia_id)
 
 

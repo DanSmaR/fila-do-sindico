@@ -1,7 +1,8 @@
 """Acesso ao banco pela API REST do Supabase, com a chave secreta (papel service_role).
 
 Só o que o webhook e o "classificar pendentes" precisam: ler e listar as ocorrências, gravar
-a classificação pela função gravar_classificacao (migração 20261124035604_classificacao_ia.sql)
+a classificação pela função gravar_classificacao (migração 20261124035604_classificacao_ia.sql),
+a sugestão de funcionário pelas funções dados_da_sugestao e gravar_sugestao_funcionario
 e o embedding pelas funções dados_do_embedding, gravar_embedding_ocorrencia e
 ocorrencias_sem_embedding (SQUAD1-116 e SQUAD1-108).
 """
@@ -96,6 +97,45 @@ def gravar_classificacao(
                 "p_justificativa": classificacao.justificativa,
                 "p_origem": origem,
                 "p_modelo_versao": modelo_versao,
+            },
+        )
+        resposta.raise_for_status()
+
+
+@dataclass(frozen=True)
+class DadosDaSugestao:
+    status: str
+    categoria: str | None
+    # Só os ativos do condomínio da ocorrência: id, nome, funcao e tarefas_abertas.
+    funcionarios: list[dict]
+
+
+def buscar_dados_da_sugestao(ocorrencia_id: UUID) -> DadosDaSugestao | None:
+    """Status, categoria e funcionários pela função dados_da_sugestao (SQUAD1-119)."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/dados_da_sugestao", json={"p_ocorrencia_id": str(ocorrencia_id)}
+        )
+        resposta.raise_for_status()
+        dados = resposta.json()
+    if not dados:
+        return None
+    return DadosDaSugestao(
+        status=dados["status"],
+        categoria=dados["categoria"],
+        funcionarios=dados["funcionarios"],
+    )
+
+
+def gravar_sugestao(ocorrencia_id: UUID, funcionario_id: UUID | None, motivo: str) -> None:
+    """Grava pela função do banco (SQUAD1-110), que só aceita a ocorrência em Novo."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/gravar_sugestao_funcionario",
+            json={
+                "p_ocorrencia_id": str(ocorrencia_id),
+                "p_funcionario_id": None if funcionario_id is None else str(funcionario_id),
+                "p_motivo": motivo,
             },
         )
         resposta.raise_for_status()

@@ -331,6 +331,37 @@ insert into public.ocorrencias (condominio_id, registrado_por, imovel_id, local,
   ('00000000-0000-0000-0000-00000000c002', '00000000-0000-0000-0000-00000000a003', null,
    'Portão principal', 'Portão eletrônico fechando devagar.', 'novo', 'telefone');
 
+-- ---------------------------------------------------------------------------
+-- Título curto e comentários internos de teste (SQUAD1-105)
+-- ---------------------------------------------------------------------------
+update public.ocorrencias
+set titulo_curto = 'Infiltração no teto do banheiro'
+where condominio_id = '00000000-0000-0000-0000-00000000c001'
+  and registrado_por = '00000000-0000-0000-0000-00000000a005'
+  and local = 'Apartamento 101';
+
+update public.ocorrencias
+set titulo_curto = 'Portão principal fechando devagar'
+where condominio_id = '00000000-0000-0000-0000-00000000c002'
+  and registrado_por = '00000000-0000-0000-0000-00000000a003'
+  and local = 'Portão principal';
+
+insert into public.comentarios_ocorrencia (ocorrencia_id, condominio_id, autor_id, texto)
+select o.id, o.condominio_id, '00000000-0000-0000-0000-00000000a002',
+       'Agendada vistoria com encanador para confirmar origem no apartamento superior.'
+from public.ocorrencias o
+where o.condominio_id = '00000000-0000-0000-0000-00000000c001'
+  and o.registrado_por = '00000000-0000-0000-0000-00000000a005'
+  and o.local = 'Apartamento 101';
+
+insert into public.comentarios_ocorrencia (ocorrencia_id, condominio_id, autor_id, texto)
+select o.id, o.condominio_id, '00000000-0000-0000-0000-00000000a003',
+       'Solicitado orçamento de manutenção para o motor do portão.'
+from public.ocorrencias o
+where o.condominio_id = '00000000-0000-0000-0000-00000000c002'
+  and o.registrado_por = '00000000-0000-0000-0000-00000000a003'
+  and o.local = 'Portão principal';
+
 -- ===========================================================================
 -- Casos parecidos da demo (SQUAD1-109, história SQUAD1-98): ocorrências concluídas sobre gás,
 -- elevador, infiltração e lâmpada nos condomínios da Helena, com o comentário do funcionário.

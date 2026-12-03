@@ -25,6 +25,7 @@ uv add <pacote>          # nunca pip install
 - `app/decisao.py` — System 1: Gemini Decision 1 (Decisions API, `v1beta`)
 - `app/embedding.py` — embedding da ocorrência para os casos parecidos (`gemini-embedding-001`, 768 dimensões), ao registrar e ao concluir (SQUAD1-116)
 - `app/justificativa.py` — System 2: frase da justificativa e título curto, numa chamada só (Pydantic AI + Gemini 3.5 Flash Lite)
+- `app/sugestao.py` — sugestão de funcionário com motivo, depois da classificação: função que serve para a categoria (Gemini pelo sentido, regra por palavra como reserva) e menos tarefas abertas (SQUAD1-119)
 - `app/titulo.py` — título pelas primeiras palavras do relato quando a IA não escreve, e a limpeza de dados pessoais (e-mail, telefone, CPF, unidade) nos dois caminhos (SQUAD1-113)
 - `app/trava.py` — trava de palavras de risco (força `urgente`) e a comparação por palavra usada
   também pelas regras
