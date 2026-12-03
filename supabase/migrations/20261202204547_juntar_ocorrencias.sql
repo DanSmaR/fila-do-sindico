@@ -502,8 +502,8 @@ grant execute on function public.tirar_do_grupo(uuid) to authenticated;
 -- ---------------------------------------------------------------------------
 -- 6. A fila do gestor mostra só a principal
 -- ---------------------------------------------------------------------------
--- Mesma função de 20261125050030_conclusao_no_painel_do_gestor.sql, sem os relatos de grupo.
--- As colunas não mudam, então create or replace mantém as permissões.
+-- Mesma função de 20261202140945_titulo_curto_e_comentarios.sql (SQUAD1-105), sem os relatos de
+-- grupo. As colunas não mudam, então create or replace mantém as permissões.
 create or replace function public.listar_ocorrencias_gestor()
 returns table (
   id uuid,
@@ -516,7 +516,8 @@ returns table (
   categoria_atual text,
   created_at timestamptz,
   registrado_por_nome text,
-  concluido_em timestamptz
+  concluido_em timestamptz,
+  titulo_curto text
 )
 language sql
 stable
@@ -524,7 +525,8 @@ security definer
 set search_path = ''
 as $$
   select o.id, o.condominio_id, c.nome, o.local, o.descricao, o.status,
-         o.urgencia_atual, o.categoria_atual, o.created_at, p.nome, o.concluido_em
+         o.urgencia_atual, o.categoria_atual, o.created_at, p.nome, o.concluido_em,
+         o.titulo_curto
   from public.ocorrencias o
   join public.condominios c on c.id = o.condominio_id
   left join public.profiles p on p.id = o.registrado_por
@@ -535,4 +537,4 @@ as $$
 $$;
 
 comment on function public.listar_ocorrencias_gestor() is
-  'Painel do gestor: ocorrências dos condomínios em que ele é gestor ativo, sem os relatos de grupo, com urgência, categoria e data de conclusão.';
+  'Painel do gestor: ocorrências dos condomínios em que ele é gestor ativo, sem os relatos de grupo, com urgência, categoria, data de conclusão e título curto.';
