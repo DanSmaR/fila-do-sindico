@@ -71,6 +71,8 @@ Detalhes, regras de acesso e funções em `supabase/AGENTS.md`.
   escrita só por funções
 - `sugestoes_funcionario`, `decisoes_responsavel` e `responsaveis_gestor`: quem a IA sugere para resolver, o que o síndico decidiu e o síndico responsável ("Eu cuido").
   Só o gestor lê
+- `embeddings_ocorrencia`: vetor de 768 dimensões de cada ocorrência (`pgvector`) para busca de
+  casos parecidos, sem acesso direto pela API (leitura e escrita só por funções)
 
 Acesso a um condomínio = vínculo `ativo` e vigente (nas políticas, use
 `public.eh_gestor_aprovado(condominio_id)`). Uma conta tem um tipo só. Gestor vê os
