@@ -137,9 +137,10 @@ export function SeletorPrioridade({
 
   return (
     <div className="quadro-prioridade">
-      <label className="quadro-status">
-        <span className="cartao-meta">Prioridade</span>
+      <div className="quadro-status">
+        <label htmlFor={`prioridade-${ocorrenciaId}`} className="cartao-meta">Prioridade</label>
         <select
+          id={`prioridade-${ocorrenciaId}`}
           value={urgencia ?? ''}
           aria-describedby={`descricao-${ocorrenciaId}`}
           disabled={salvando}
@@ -156,7 +157,7 @@ export function SeletorPrioridade({
             </option>
           ))}
         </select>
-      </label>
+      </div>
 
       {urgencia && !escrevendo && (
         <p className="quadro-acoes-texto">
