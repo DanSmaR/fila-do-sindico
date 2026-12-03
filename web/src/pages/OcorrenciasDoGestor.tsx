@@ -267,7 +267,7 @@ export function OcorrenciasDoGestor() {
   const [filtroCondominio, setFiltroCondominio] = useState(TODOS)
   // Filtro por prioridade (SQUAD1-103). Como o de condomínio, não é lembrado ao recarregar.
   const [filtroPrioridade, setFiltroPrioridade] = useState<Urgencia | typeof TODOS>(TODOS)
-  const [delegando, setDelegando] = useState<Ocorrencia | null>(null)
+  const [delegando, setDelegando] = useState<{ ocorrencia: Ocorrencia; trocando: boolean } | null>(null)
   const [delegacaoEnviada, setDelegacaoEnviada] = useState<{
     ocorrencia: Ocorrencia
     delegado: { nome: string; whatsapp: string }
@@ -280,6 +280,7 @@ export function OcorrenciasDoGestor() {
   const [conclusoes, setConclusoes] = useState<Conclusao[]>([])
   // Sobe a cada delegação ou troca de status, para recarregar responsáveis e comentários.
   const [versaoDelegacoes, setVersaoDelegacoes] = useState(0)
+  const [versaoAtividade, setVersaoAtividade] = useState(0)
   const [sugestoes, setSugestoes] = useState<Record<string, SugestaoDaOcorrencia>>({})
   const [erroSugestoes, setErroSugestoes] = useState(false)
   const [versaoSugestoes, setVersaoSugestoes] = useState(0)
@@ -510,6 +511,7 @@ export function OcorrenciasDoGestor() {
     if (meuId) {
       setDecisoes((atuais) => ({ ...atuais, [id]: { autorId: meuId, justificativa } }))
     }
+    setVersaoAtividade((v) => v + 1)
     return null
   }
 
@@ -533,6 +535,7 @@ export function OcorrenciasDoGestor() {
       setErroEnvio((atual) => (atual?.id === id ? null : atual))
       // Trocar o status revoga o link ativo ("assumir de volta").
       setVersaoDelegacoes((v) => v + 1)
+      setVersaoAtividade((v) => v + 1)
     }
     setSalvandoId(null)
   }
@@ -687,7 +690,6 @@ export function OcorrenciasDoGestor() {
           </span>
         </p>
         <MotivoPrioridade
-          ocorrenciaId={o.id}
           urgencia={o.urgencia_atual}
           motivoIA={motivosIA[o.id] ?? null}
           decisao={decisoes[o.id]}
@@ -743,7 +745,7 @@ export function OcorrenciasDoGestor() {
               aria-describedby={`descricao-${o.id}`}
               onClick={(evento) => {
                 evento.stopPropagation()
-                setDelegando(o)
+                setDelegando({ ocorrencia: o, trocando: true })
               }}
             >
               <Repeat size={16} aria-hidden /> Trocar responsável
@@ -798,7 +800,7 @@ export function OcorrenciasDoGestor() {
             aria-describedby={`descricao-${o.id}`}
             onClick={(evento) => {
               evento.stopPropagation()
-              setDelegando(o)
+              setDelegando({ ocorrencia: o, trocando: false })
             }}
           >
             <Send size={16} aria-hidden /> Delegar
@@ -1007,6 +1009,14 @@ export function OcorrenciasDoGestor() {
           erro={erro}
           status={aberta && ROTULO_STATUS[aberta.status]}
           motivoIA={aberta ? motivosIA[aberta.id] : null}
+          decisao={aberta && decisoes[aberta.id]}
+          meuId={meuId}
+          salvandoStatus={aberta?.id === salvandoId}
+          erroStatus={erroStatus?.id === ocorrenciaId ? erroStatus.mensagem : undefined}
+          versaoAtividade={versaoAtividade}
+          aoDefinirPrioridade={(urgencia, motivo) => definirPrioridade(ocorrenciaId, urgencia, motivo)}
+          aoConcluir={() => alterarStatus(ocorrenciaId, 'concluido')}
+          aoDelegar={() => aberta && setDelegando({ ocorrencia: aberta, trocando: aberta.status !== 'novo' })}
           conclusao={aberta && delegacoes[aberta.id]?.concluida}
           autorConclusao={conclusao?.profiles?.nome}
           aoFechar={() => definirParametros(parametrosDaOcorrencia(null), { replace: true })}
@@ -1015,13 +1025,14 @@ export function OcorrenciasDoGestor() {
 
       {delegando && (
         <DelegarOcorrencia
-          ocorrencia={delegando}
-          trocando={delegando.status === 'delegado'}
-          responsavelAtualId={delegacoes[delegando.id]?.ativa?.funcionarioId}
-          sugestao={sugestoes[delegando.id]}
+          ocorrencia={delegando.ocorrencia}
+          trocando={delegando.trocando}
+          delegacaoAtiva={delegando.ocorrencia.status === 'delegado'}
+          responsavelAtualId={delegacoes[delegando.ocorrencia.id]?.ativa?.funcionarioId}
+          sugestao={sugestoes[delegando.ocorrencia.id]}
           jaSouResponsavel={
-            delegando.status === 'em_andamento' &&
-            responsaveisGestor[delegando.id]?.gestorId === meuId
+            delegando.ocorrencia.status === 'em_andamento' &&
+            responsaveisGestor[delegando.ocorrencia.id]?.gestorId === meuId
           }
           aoDelegar={(id) => {
             setItens((atuais) =>
@@ -1038,6 +1049,7 @@ export function OcorrenciasDoGestor() {
             )
             setErroEnvio((atual) => (atual?.id === id ? null : atual))
             setVersaoDelegacoes((v) => v + 1)
+            setVersaoAtividade((v) => v + 1)
           }}
           aoFechar={() => setDelegando(null)}
         />
