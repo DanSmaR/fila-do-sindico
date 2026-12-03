@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import type { Urgencia } from '../lib/prioridade'
 import { dataCompleta, tempoRelativo } from '../lib/tempo'
 import { tituloDaOcorrencia } from '../lib/tituloDaOcorrencia'
+import { AtividadeOcorrencia } from './AtividadeOcorrencia'
 import { EtiquetaPrioridade, MotivoPrioridade, SeletorPrioridade, type DecisaoPrioridade } from './PrioridadeNoCard'
 import './DelegarOcorrencia.css'
 import './JanelaOcorrencia.css'
@@ -38,6 +39,7 @@ export function JanelaOcorrencia({
   meuId,
   salvandoStatus,
   erroStatus,
+  versaoAtividade,
   aoDefinirPrioridade,
   aoConcluir,
   aoDelegar,
@@ -54,6 +56,7 @@ export function JanelaOcorrencia({
   meuId?: string
   salvandoStatus: boolean
   erroStatus?: string
+  versaoAtividade: number
   aoDefinirPrioridade: (urgencia: Urgencia, motivo: string | null) => Promise<string | null>
   aoConcluir: () => void
   aoDelegar: () => void
@@ -189,6 +192,7 @@ export function JanelaOcorrencia({
                     </div>
                   </section>
                 )}
+                <AtividadeOcorrencia ocorrenciaId={ocorrencia.id} versao={versaoAtividade} />
               </div>
               <aside className="detalhes-resumo" aria-labelledby="titulo-resumo-ocorrencia">
                 <h3 id="titulo-resumo-ocorrencia">Detalhes</h3>

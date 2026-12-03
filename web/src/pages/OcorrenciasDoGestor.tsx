@@ -213,6 +213,7 @@ export function OcorrenciasDoGestor() {
   const [conclusoes, setConclusoes] = useState<Conclusao[]>([])
   // Sobe a cada delegação ou troca de status, para recarregar responsáveis e comentários.
   const [versaoDelegacoes, setVersaoDelegacoes] = useState(0)
+  const [versaoAtividade, setVersaoAtividade] = useState(0)
   const [motivosIA, setMotivosIA] = useState<Record<string, string | null>>({})
   const [decisoes, setDecisoes] = useState<Record<string, DecisaoPrioridade>>({})
   const [erroMotivos, setErroMotivos] = useState(false)
@@ -317,6 +318,7 @@ export function OcorrenciasDoGestor() {
     if (meuId) {
       setDecisoes((atuais) => ({ ...atuais, [id]: { autorId: meuId, justificativa } }))
     }
+    setVersaoAtividade((v) => v + 1)
     return null
   }
 
@@ -339,6 +341,7 @@ export function OcorrenciasDoGestor() {
       )
       // Trocar o status revoga o link ativo ("assumir de volta").
       setVersaoDelegacoes((v) => v + 1)
+      setVersaoAtividade((v) => v + 1)
     }
     setSalvandoId(null)
   }
@@ -638,6 +641,7 @@ export function OcorrenciasDoGestor() {
           meuId={meuId}
           salvandoStatus={aberta?.id === salvandoId}
           erroStatus={erroStatus?.id === ocorrenciaId ? erroStatus.mensagem : undefined}
+          versaoAtividade={versaoAtividade}
           aoDefinirPrioridade={(urgencia, motivo) => definirPrioridade(ocorrenciaId, urgencia, motivo)}
           aoConcluir={() => alterarStatus(ocorrenciaId, 'concluido')}
           aoDelegar={() => aberta && setDelegando({ ocorrencia: aberta, trocando: aberta.status !== 'novo' })}
@@ -658,6 +662,7 @@ export function OcorrenciasDoGestor() {
               atuais.map((o) => (o.id === id ? { ...o, status: 'delegado' } : o)),
             )
             setVersaoDelegacoes((v) => v + 1)
+            setVersaoAtividade((v) => v + 1)
           }}
           aoFechar={() => setDelegando(null)}
         />
