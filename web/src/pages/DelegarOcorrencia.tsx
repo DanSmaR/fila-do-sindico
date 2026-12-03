@@ -32,9 +32,8 @@ type Funcionario = {
 
 type Props = {
   ocorrencia: OcorrenciaParaDelegar
-  // Troca de responsável (SQUAD1-78): a ocorrência já está delegada. O responsável atual pode
-  // faltar se a lista de delegações não carregou; a janela continua sendo a de troca.
   trocando?: boolean
+  delegacaoAtiva?: boolean
   responsavelAtualId?: string
   // Sugestão mais recente gravada pela IA e estado "Eu cuido" (SQUAD1-121).
   sugestao?: SugestaoDaOcorrencia
@@ -49,6 +48,7 @@ type Props = {
 export function DelegarOcorrencia({
   ocorrencia,
   trocando = false,
+  delegacaoAtiva = trocando,
   responsavelAtualId,
   sugestao,
   jaSouResponsavel = false,
@@ -245,7 +245,7 @@ export function DelegarOcorrencia({
             </fieldset>
           )}
 
-          {trocando && funcionarios.length > 0 && (
+          {delegacaoAtiva && funcionarios.length > 0 && (
             <p className="campo-ajuda">
               O link de quem está com a tarefa deixa de funcionar. Escolher a mesma pessoa gera um
               link novo para mandar de novo.

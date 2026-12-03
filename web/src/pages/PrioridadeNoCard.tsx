@@ -1,5 +1,5 @@
 import { Sparkles, UserCheck } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { ROTULO_URGENCIA, URGENCIAS, type Urgencia } from '../lib/prioridade'
 
 // Prioridade no card do painel do gestor (SQUAD1-64): etiqueta, motivo e seletor.
@@ -35,12 +35,13 @@ export function EtiquetaPrioridade({ urgencia }: { urgencia: Urgencia | null }) 
 // aparece quando a frase foi cortada de fato (mede o texto, porque a largura da coluna muda
 // entre celular, tablet e computador).
 export function MotivoPrioridade({
-  ocorrenciaId,
   urgencia,
   motivoIA,
   decisao,
   meuId,
-}: Pick<Props, 'ocorrenciaId' | 'urgencia' | 'motivoIA' | 'decisao' | 'meuId'>) {
+  completo = false,
+}: Pick<Props, 'urgencia' | 'motivoIA' | 'decisao' | 'meuId'> & { completo?: boolean }) {
+  const id = useId()
   const [aberto, setAberto] = useState(false)
   const [cortado, setCortado] = useState(false)
   const textoRef = useRef<HTMLSpanElement>(null)
@@ -60,22 +61,21 @@ export function MotivoPrioridade({
   // mede: o botão "Ver menos" continua na tela (e com o foco) até ser clicado.
   useLayoutEffect(() => {
     const el = textoRef.current
-    if (!el || aberto) return
+    if (!el || aberto || completo) return
     const medir = () => setCortado(el.scrollHeight > el.clientHeight + 1)
     medir()
     const observador = new ResizeObserver(medir)
     observador.observe(el)
     return () => observador.disconnect()
-  }, [texto, aberto])
+  }, [texto, aberto, completo])
 
   if (!texto) return null
 
-  const id = `motivo-${ocorrenciaId}`
   return (
     <>
       <p
         className={
-          aberto ? 'cartao-meta quadro-motivo quadro-motivo-aberto' : 'cartao-meta quadro-motivo'
+          aberto || completo ? 'cartao-meta quadro-motivo quadro-motivo-aberto' : 'cartao-meta quadro-motivo'
         }
       >
         {icone}
@@ -83,7 +83,7 @@ export function MotivoPrioridade({
           {texto}
         </span>
       </p>
-      {(aberto || cortado) && (
+      {!completo && (aberto || cortado) && (
         <button
           type="button"
           className="quadro-acao-texto quadro-motivo-ver"
@@ -106,7 +106,13 @@ export function SeletorPrioridade({
   urgencia,
   decisao,
   aoDefinir,
-}: Pick<Props, 'ocorrenciaId' | 'concluida' | 'urgencia' | 'decisao' | 'aoDefinir'>) {
+  descricaoId = `descricao-${ocorrenciaId}`,
+  naJanela = false,
+}: Pick<Props, 'ocorrenciaId' | 'concluida' | 'urgencia' | 'decisao' | 'aoDefinir'> & {
+  descricaoId?: string
+  naJanela?: boolean
+}) {
+  const id = useId()
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [escrevendo, setEscrevendo] = useState(false)
@@ -138,11 +144,11 @@ export function SeletorPrioridade({
   return (
     <div className="quadro-prioridade">
       <div className="quadro-status">
-        <label htmlFor={`prioridade-${ocorrenciaId}`} className="cartao-meta">Prioridade</label>
+        <label htmlFor={id} className="cartao-meta">Prioridade</label>
         <select
-          id={`prioridade-${ocorrenciaId}`}
+          id={id}
           value={urgencia ?? ''}
-          aria-describedby={`descricao-${ocorrenciaId}`}
+          aria-describedby={descricaoId}
           disabled={salvando}
           onChange={(e) => definir(e.target.value as Urgencia, null)}
         >
@@ -164,9 +170,9 @@ export function SeletorPrioridade({
           {!decisao && (
             <button
               type="button"
-              className="quadro-acao-texto"
+              className={naJanela ? 'botao' : 'quadro-acao-texto'}
               disabled={salvando}
-              aria-describedby={`descricao-${ocorrenciaId}`}
+              aria-describedby={descricaoId}
               onClick={() => definir(urgencia, null)}
             >
               Confirmar {ROTULO_URGENCIA[urgencia].toLowerCase()}
@@ -174,9 +180,9 @@ export function SeletorPrioridade({
           )}
           <button
             type="button"
-            className="quadro-acao-texto"
+            className={naJanela ? 'botao detalhes-adicionar-motivo' : 'quadro-acao-texto'}
             disabled={salvando}
-            aria-describedby={`descricao-${ocorrenciaId}`}
+            aria-describedby={descricaoId}
             onClick={() => setEscrevendo(true)}
           >
             Adicionar motivo
@@ -211,7 +217,11 @@ export function SeletorPrioridade({
             >
               Cancelar
             </button>
-            <button type="submit" className="botao" disabled={salvando}>
+            <button
+              type="submit"
+              className={naJanela ? 'botao botao-principal' : 'botao'}
+              disabled={salvando}
+            >
               {salvando ? 'Salvando…' : 'Salvar'}
             </button>
           </div>

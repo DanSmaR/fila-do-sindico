@@ -48,7 +48,10 @@ const LIMITE_COMENTARIO = 800
 const HORA = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' })
 const DATA = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' })
 
-export function AtividadeOcorrencia({ ocorrenciaId }: Readonly<{ ocorrenciaId: string }>) {
+export function AtividadeOcorrencia({ ocorrenciaId, versao }: Readonly<{
+  ocorrenciaId: string
+  versao: number
+}>) {
   const [eventos, setEventos] = useState<Evento[]>([])
   const [carregando, setCarregando] = useState(true)
   const [erroAtividade, setErroAtividade] = useState(false)
@@ -73,7 +76,7 @@ export function AtividadeOcorrencia({ ocorrenciaId }: Readonly<{ ocorrenciaId: s
         setCarregando(false)
       })
     return () => requisicao.abort()
-  }, [ocorrenciaId, consulta])
+  }, [ocorrenciaId, consulta, versao])
 
   function atualizarAtividade() {
     setCarregando(true)
