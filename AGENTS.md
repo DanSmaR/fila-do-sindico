@@ -51,7 +51,7 @@ Antes de dizer que terminou: rode o lint e os testes da pasta que você alterou.
 
 Detalhes, regras de acesso e funções em `supabase/AGENTS.md`.
 
-- `profiles` (1:1 com `auth.users`): `role`, `nome`
+- `profiles` (1:1 com `auth.users`): `role`, `nome`, `celular` (`55` + DDD + 9 dígitos, obrigatório em novos cadastros de gestor e morador)
 - `administradores_plataforma`: contas de admin (o banco grava `role = 'admin'`)
 - `condominios`: `nome`, `cnpj` único; `imoveis`: `bloco` e `unidade` de cada condomínio
 - `solicitacoes_vinculo`: pré-cadastro do morador — `status` (`pendente`, `aprovada`,
@@ -70,6 +70,10 @@ Detalhes, regras de acesso e funções em `supabase/AGENTS.md`.
 - `delegacoes`: ocorrência delegada a um funcionário pelo link do WhatsApp (US 3): `situacao`
   (`ativa`, `concluida`, `revogada`) e `comentario` do funcionário. Guarda só o hash do token;
   escrita só por funções
+- `sugestoes_funcionario`, `decisoes_responsavel` e `responsaveis_gestor`: quem a IA sugere para resolver, o que o síndico decidiu e o síndico responsável ("Eu cuido").
+  Só o gestor lê
+- `comentarios_ocorrencia`: comentários internos do síndico nas ocorrências, visíveis só ao
+  gestor ativo do condomínio e gravados só por função
 
 Acesso a um condomínio = vínculo `ativo` e vigente (nas políticas, use
 `public.eh_gestor_aprovado(condominio_id)`). Uma conta tem um tipo só. Gestor vê os

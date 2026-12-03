@@ -23,6 +23,7 @@ npm run build     # checagem de tipos + build
 - `src/components/` — pedaços usados em mais de uma página (`MarcaCaixa`, `CamposDeAcesso`).
 - `src/App.tsx` — todas as rotas.
 - `src/lib/agrupamento.ts` — regras da seleção para agrupar ocorrências no quadro (quem pode ser marcada, qual fica como principal e a contagem de relatos).
+- `src/lib/aprovacaoEmLote.ts` — aprovação de vários cadastros, um por vez, com as falhas de cada um.
 - `src/lib/cnpj.ts` — máscara e limpeza de CNPJ.
 - `src/lib/celular.ts` — máscara do celular e conversão para o formato do WhatsApp
   (`5511999998888`, como o banco guarda).

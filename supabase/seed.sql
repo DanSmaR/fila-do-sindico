@@ -75,13 +75,13 @@ as $$
 $$;
 
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a001', 'admin@teste.local',
-  '{"nome":"Admin Teste","tipo_cadastro":"gestor"}');
+  '{"nome":"Admin Teste","tipo_cadastro":"gestor","celular":"5511900000201"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a002', 'gestor.aurora@teste.local',
-  '{"nome":"Gestora Aurora","tipo_cadastro":"gestor"}');
+  '{"nome":"Gestora Aurora","tipo_cadastro":"gestor","celular":"5511900000202"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a003', 'gestor.bosque@teste.local',
-  '{"nome":"Gestor Bosque","tipo_cadastro":"gestor"}');
+  '{"nome":"Gestor Bosque","tipo_cadastro":"gestor","celular":"5511900000203"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a004', 'gestor.novo@teste.local',
-  '{"nome":"Gestor Novo","tipo_cadastro":"gestor"}');
+  '{"nome":"Gestor Novo","tipo_cadastro":"gestor","celular":"5511900000204"}');
 
 -- Admin da plataforma (o trigger muda profiles.role para 'admin').
 insert into public.administradores_plataforma (usuario_id)
@@ -103,9 +103,9 @@ insert into public.vinculos (id, usuario_id, condominio_id, tipo, aprovado_por) 
 -- Moradores: o trigger cria o perfil e a solicitação de vínculo pendente.
 -- ---------------------------------------------------------------------------
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a005', 'morador.ana@teste.local',
-  '{"nome":"Ana Moradora","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c001","unidade":"101"}');
+  '{"nome":"Ana Moradora","tipo_cadastro":"morador","celular":"5511900000301","condominio_id":"00000000-0000-0000-0000-00000000c001","unidade":"101"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a006', 'morador.bruno@teste.local',
-  '{"nome":"Bruno Morador","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c002","unidade":"12"}');
+  '{"nome":"Bruno Morador","tipo_cadastro":"morador","celular":"5511900000302","condominio_id":"00000000-0000-0000-0000-00000000c002","unidade":"12"}');
 
 -- Ana aprovada pela gestora do Aurora (mesmo resultado de aprovar_solicitacao_vinculo).
 update public.solicitacoes_vinculo set bloco_solicitado = 'A'
@@ -209,9 +209,9 @@ begin
 end;
 $$;
 
--- Gestora e condomínios (mesmo resultado de cadastrar_condominio).
+-- Gestora e condomínios (mesmo resultado de cadastrar_condominio). Celulares fictícios (55 11 90000-02xx / 03xx).
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a101', 'gestora.helena@teste.local',
-  '{"nome":"Helena Prado","tipo_cadastro":"gestor"}');
+  '{"nome":"Helena Prado","tipo_cadastro":"gestor","celular":"5511900000205"}');
 
 insert into public.condominios (id, nome, cnpj, criado_por) values
   ('00000000-0000-0000-0000-00000000c101', 'Edifício Jacarandá', '61111111000161', '00000000-0000-0000-0000-00000000a101'),
@@ -225,31 +225,31 @@ insert into public.vinculos (usuario_id, condominio_id, tipo, aprovado_por) valu
 
 -- Moradores: o trigger cria o perfil e o pedido pendente.
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a111', 'morador.carlos@teste.local',
-  '{"nome":"Carlos Lima","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c101","unidade":"302"}');
+  '{"nome":"Carlos Lima","tipo_cadastro":"morador","celular":"5511900000303","condominio_id":"00000000-0000-0000-0000-00000000c101","unidade":"302"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a112', 'morador.fernanda@teste.local',
-  '{"nome":"Fernanda Rocha","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c101","unidade":"104"}');
+  '{"nome":"Fernanda Rocha","tipo_cadastro":"morador","celular":"5511900000304","condominio_id":"00000000-0000-0000-0000-00000000c101","unidade":"104"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a113', 'morador.marcos@teste.local',
-  '{"nome":"Marcos Teixeira","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c101","unidade":"201"}');
+  '{"nome":"Marcos Teixeira","tipo_cadastro":"morador","celular":"5511900000305","condominio_id":"00000000-0000-0000-0000-00000000c101","unidade":"201"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a114', 'morador.patricia@teste.local',
-  '{"nome":"Patrícia Gomes","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c102","unidade":"12"}');
+  '{"nome":"Patrícia Gomes","tipo_cadastro":"morador","celular":"5511900000306","condominio_id":"00000000-0000-0000-0000-00000000c102","unidade":"12"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a115', 'morador.roberto@teste.local',
-  '{"nome":"Roberto Nunes","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c102","unidade":"34"}');
+  '{"nome":"Roberto Nunes","tipo_cadastro":"morador","celular":"5511900000307","condominio_id":"00000000-0000-0000-0000-00000000c102","unidade":"34"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a116', 'morador.lucia@teste.local',
-  '{"nome":"Lúcia Ferraz","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c102","unidade":"51"}');
+  '{"nome":"Lúcia Ferraz","tipo_cadastro":"morador","celular":"5511900000308","condominio_id":"00000000-0000-0000-0000-00000000c102","unidade":"51"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a117', 'morador.eduardo@teste.local',
-  '{"nome":"Eduardo Pires","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c103","unidade":"Casa 7"}');
+  '{"nome":"Eduardo Pires","tipo_cadastro":"morador","celular":"5511900000309","condominio_id":"00000000-0000-0000-0000-00000000c103","unidade":"Casa 7"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a118', 'morador.sonia@teste.local',
-  '{"nome":"Sônia Ribeiro","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c103","unidade":"Casa 15"}');
+  '{"nome":"Sônia Ribeiro","tipo_cadastro":"morador","celular":"5511900000310","condominio_id":"00000000-0000-0000-0000-00000000c103","unidade":"Casa 15"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a119', 'morador.andre@teste.local',
-  '{"nome":"André Costa","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c103","unidade":"Casa 3"}');
+  '{"nome":"André Costa","tipo_cadastro":"morador","celular":"5511900000311","condominio_id":"00000000-0000-0000-0000-00000000c103","unidade":"Casa 3"}');
 
 -- Pendentes, um por condomínio, para mostrar a aprovação.
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a121', 'morador.juliana@teste.local',
-  '{"nome":"Juliana Alves","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c101","unidade":"403"}');
+  '{"nome":"Juliana Alves","tipo_cadastro":"morador","celular":"5511900000312","condominio_id":"00000000-0000-0000-0000-00000000c101","unidade":"403"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a122', 'morador.thiago@teste.local',
-  '{"nome":"Thiago Barros","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c102","unidade":"22"}');
+  '{"nome":"Thiago Barros","tipo_cadastro":"morador","celular":"5511900000313","condominio_id":"00000000-0000-0000-0000-00000000c102","unidade":"22"}');
 select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a123', 'morador.renata@teste.local',
-  '{"nome":"Renata Dias","tipo_cadastro":"morador","condominio_id":"00000000-0000-0000-0000-00000000c103","unidade":"Casa 21"}');
+  '{"nome":"Renata Dias","tipo_cadastro":"morador","celular":"5511900000314","condominio_id":"00000000-0000-0000-0000-00000000c103","unidade":"Casa 21"}');
 
 update public.solicitacoes_vinculo set bloco_solicitado = 'B', created_at = now() - interval '3 hours'
 where solicitante_id = '00000000-0000-0000-0000-00000000a121';
@@ -330,3 +330,178 @@ insert into public.ocorrencias (condominio_id, registrado_por, imovel_id, local,
    'Garagem', 'Lâmpada da vaga 14 queimada há uma semana.', 'em_andamento', 'aplicativo'),
   ('00000000-0000-0000-0000-00000000c002', '00000000-0000-0000-0000-00000000a003', null,
    'Portão principal', 'Portão eletrônico fechando devagar.', 'novo', 'telefone');
+
+-- ===========================================================================
+-- Casos parecidos da demo (SQUAD1-109, história SQUAD1-98): ocorrências concluídas sobre gás,
+-- elevador, infiltração e lâmpada nos condomínios da Helena, com o comentário do funcionário.
+-- Regras em docs/decisoes/2026-12-01-squad1-109-casos-parecidos-no-seed.md.
+--
+-- Este bloco roda sozinho. Num banco da nuvem que já tem o seed, rode só ele no SQL Editor,
+-- nunca o arquivo inteiro. Os IDs são fixos: rodar de novo não duplica nem altera nada.
+--
+-- Prioridade, categoria e embedding ficam de fora: quem preenche é o ai-service. O token do link
+-- nunca existe (o hash é de bytes aleatórios descartados) e a delegação já nasce concluída.
+-- ===========================================================================
+do $casos$
+declare
+  v_gestora constant uuid := '00000000-0000-0000-0000-00000000a101';
+  c record;
+  v_funcionario uuid;
+  v_criada timestamptz;
+  v_delegada timestamptz;
+  v_concluida timestamptz;
+begin
+  for c in
+    select *
+    from (values
+      -- Gás
+      ('00000000-0000-0000-0000-00000000e101'::uuid, '00000000-0000-0000-0000-00000000c102'::uuid,
+       '00000000-0000-0000-0000-00000000a114'::uuid, '5511900000105',
+       'Hall do 2º andar', 'Cheiro forte de gás no hall do 2º andar, perto dos medidores.',
+       'Fechei o registro geral, abri as janelas e chamei a distribuidora. Trocaram uma conexão que estava vazando e só liberaram o gás depois do teste.',
+       interval '34 days', interval '6 minutes', interval '3 hours'),
+      ('00000000-0000-0000-0000-00000000e102', '00000000-0000-0000-0000-00000000c103',
+       '00000000-0000-0000-0000-00000000a117', '5511900000107',
+       'Salão de festas', 'Cheiro de gás perto da churrasqueira do salão de festas.',
+       'Tirei todo mundo de perto, fechei o registro e chamei a empresa do gás. A mangueira estava rachada. Eles trocaram e testaram antes de liberar.',
+       interval '52 days', interval '8 minutes', interval '4 hours'),
+      -- Elevador
+      ('00000000-0000-0000-0000-00000000e103', '00000000-0000-0000-0000-00000000c102',
+       '00000000-0000-0000-0000-00000000a115', '5511900000105',
+       'Elevador social', 'Elevador parou entre o térreo e o 1º andar com um morador dentro.',
+       'Falei com o morador pelo interfone e chamei a assistência, sem forçar a porta. O técnico tirou ele bem e trocou o sensor da porta. Depois testou e liberou.',
+       interval '27 days', interval '4 minutes', interval '2 hours'),
+      ('00000000-0000-0000-0000-00000000e104', '00000000-0000-0000-0000-00000000c101',
+       '00000000-0000-0000-0000-00000000a113', '5511900000101',
+       'Elevador de serviço', 'Elevador de serviço travou no 5º andar com duas pessoas presas.',
+       'Desliguei o uso do elevador, fiquei falando com as pessoas e chamei a assistência e os bombeiros. Todo mundo saiu bem. Só liberei depois do conserto e do teste do técnico.',
+       interval '61 days', interval '5 minutes', interval '5 hours'),
+      -- Infiltração
+      ('00000000-0000-0000-0000-00000000e105', '00000000-0000-0000-0000-00000000c101',
+       '00000000-0000-0000-0000-00000000a112', '5511900000101',
+       'Garagem', 'Infiltração no teto da garagem, com água pingando perto das vagas.',
+       'Isolei as vagas e vi que o ralo de cima estava entupido. Limpei o ralo, e o pedreiro refez a vedação. Olhei de novo depois da chuva e não pingou mais.',
+       interval '40 days', interval '2 hours', interval '6 days'),
+      ('00000000-0000-0000-0000-00000000e106', '00000000-0000-0000-0000-00000000c103',
+       '00000000-0000-0000-0000-00000000a118', '5511900000107',
+       'Salão de festas', 'Água escorrendo pela parede do salão de festas quando chove.',
+       'Afastei as mesas e chamei a empresa para arrumar a calha, que estava solta. Vedaram a parede também. Choveu depois e ficou seco.',
+       interval '47 days', interval '3 hours', interval '5 days'),
+      -- Lâmpada
+      ('00000000-0000-0000-0000-00000000e107', '00000000-0000-0000-0000-00000000c102',
+       '00000000-0000-0000-0000-00000000a116', '5511900000103',
+       'Corredor do 4º andar', 'Lâmpada do corredor do 4º andar queimada.',
+       'Desliguei o disjuntor e troquei a lâmpada por uma de LED. O soquete também estava ruim e foi trocado. Testei e ficou acendendo normal.',
+       interval '19 days', interval '5 hours', interval '1 day'),
+      ('00000000-0000-0000-0000-00000000e108', '00000000-0000-0000-0000-00000000c103',
+       '00000000-0000-0000-0000-00000000a119', '5511900000107',
+       'Rua interna, perto da casa 3', 'Lâmpada do poste perto da casa 3 fica piscando à noite.',
+       'Chamei o eletricista porque precisava mexer no poste. Ele desligou a energia, trocou a lâmpada e o relé. Conferi à noite e parou de piscar.',
+       interval '23 days', interval '4 hours', interval '2 days')
+    ) as casos (
+      id, condominio_id, morador_id, celular, local, descricao, comentario,
+      idade, ate_delegar, ate_concluir
+    )
+  loop
+    v_criada := now() - c.idade;
+    v_delegada := v_criada + c.ate_delegar;
+    v_concluida := v_criada + c.ate_concluir;
+
+    insert into public.ocorrencias (
+      id, condominio_id, registrado_por, local, descricao, status, origem,
+      created_at, updated_at, concluido_em
+    ) values (
+      c.id, c.condominio_id, c.morador_id, c.local, c.descricao, 'concluido', 'aplicativo',
+      v_criada, v_concluida, v_concluida
+    )
+    on conflict (id) do nothing;
+
+    -- Este caso já existe: não mexe na delegação nem no histórico dele.
+    if not found then
+      continue;
+    end if;
+
+    -- Como em delegar_ocorrencia, só funcionário ativo recebe a tarefa.
+    select f.id into v_funcionario
+    from public.funcionarios f
+    where f.condominio_id = c.condominio_id and f.celular = c.celular and f.ativo
+    order by f.created_at desc
+    limit 1;
+    if v_funcionario is null then
+      raise exception 'Funcionário ativo % não encontrado no condomínio %: nenhum caso foi criado.',
+        c.celular, c.condominio_id;
+    end if;
+
+    insert into public.delegacoes (
+      ocorrencia_id, condominio_id, funcionario_id, token_hash, situacao, comentario,
+      criado_por, created_at, concluida_em
+    ) values (
+      c.id, c.condominio_id, v_funcionario,
+      extensions.digest(extensions.gen_random_bytes(32), 'sha256'), 'concluida', c.comentario,
+      v_gestora, v_delegada, v_concluida
+    );
+
+    -- Mesmo histórico de delegar_ocorrencia e concluir_tarefa: quem conclui pelo link não tem
+    -- conta (autor nulo), com o mesmo horário da delegação, que é o que o painel compara.
+    insert into public.historico_status (ocorrencia_id, autor_id, status_anterior, status_novo, created_at)
+    values
+      (c.id, v_gestora, 'novo', 'delegado', v_delegada),
+      (c.id, null, 'delegado', 'concluido', v_concluida);
+  end loop;
+
+  -- Os comentários são fictícios e escritos para ajudar casos parecidos: podem aparecer na
+  -- página da tarefa (SQUAD1-118). A coluna só existe depois da SQUAD1-118; antes dela, nada
+  -- muda. Vale também para os casos que já existiam, então rodar o bloco de novo depois da 118
+  -- marca os que ficaram sem.
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'delegacoes'
+      and column_name = 'comentario_compartilhavel'
+  ) then
+    execute $marcar$
+      update public.delegacoes
+      set comentario_compartilhavel = true
+      where situacao = 'concluida'
+        and comentario is not null
+        and not comentario_compartilhavel
+        and ocorrencia_id in (
+          '00000000-0000-0000-0000-00000000e101', '00000000-0000-0000-0000-00000000e102',
+          '00000000-0000-0000-0000-00000000e103', '00000000-0000-0000-0000-00000000e104',
+          '00000000-0000-0000-0000-00000000e105', '00000000-0000-0000-0000-00000000e106',
+          '00000000-0000-0000-0000-00000000e107', '00000000-0000-0000-0000-00000000e108'
+        )
+    $marcar$;
+  end if;
+end
+$casos$;
+
+-- ---------------------------------------------------------------------------
+-- Título curto e comentários internos de teste (SQUAD1-105)
+-- ---------------------------------------------------------------------------
+update public.ocorrencias
+set titulo_curto = 'Infiltração no teto do banheiro'
+where condominio_id = '00000000-0000-0000-0000-00000000c001'
+  and registrado_por = '00000000-0000-0000-0000-00000000a005'
+  and local = 'Apartamento 101';
+
+update public.ocorrencias
+set titulo_curto = 'Portão principal fechando devagar'
+where condominio_id = '00000000-0000-0000-0000-00000000c002'
+  and registrado_por = '00000000-0000-0000-0000-00000000a003'
+  and local = 'Portão principal';
+
+insert into public.comentarios_ocorrencia (ocorrencia_id, condominio_id, autor_id, texto)
+select o.id, o.condominio_id, '00000000-0000-0000-0000-00000000a002',
+       'Agendada vistoria com encanador para confirmar origem no apartamento superior.'
+from public.ocorrencias o
+where o.condominio_id = '00000000-0000-0000-0000-00000000c001'
+  and o.registrado_por = '00000000-0000-0000-0000-00000000a005'
+  and o.local = 'Apartamento 101';
+
+insert into public.comentarios_ocorrencia (ocorrencia_id, condominio_id, autor_id, texto)
+select o.id, o.condominio_id, '00000000-0000-0000-0000-00000000a003',
+       'Solicitado orçamento de manutenção para o motor do portão.'
+from public.ocorrencias o
+where o.condominio_id = '00000000-0000-0000-0000-00000000c002'
+  and o.registrado_por = '00000000-0000-0000-0000-00000000a003'
+  and o.local = 'Portão principal';
