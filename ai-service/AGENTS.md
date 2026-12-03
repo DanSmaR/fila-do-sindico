@@ -14,7 +14,7 @@ uv add <pacote>          # nunca pip install
 
 ## Estrutura
 
-- `app/main.py` — rotas (`GET /health`, `POST /classificar`)
+- `app/main.py` — rotas (`GET /health`; `POST /classificar`, com o mesmo `X-Webhook-Secret` do webhook)
 - `app/webhook.py` — `POST /webhook`: aviso do gatilho do banco (segredo, 202, classificação e embedding em segundo plano); `POST /embedding`: aviso da conclusão (SQUAD1-116)
 - `app/pendentes.py` — `POST /classificar-pendentes`: rede de segurança do webhook (até 20 ocorrências sem prioridade e até 20 sem embedding por chamada, em segundo plano)
 - `app/banco.py` — API REST do Supabase com a chave secreta (ler a ocorrência, chamar
@@ -24,7 +24,8 @@ uv add <pacote>          # nunca pip install
 - `app/classifier.py` — orquestração: trava → Decision 1 → regras de reserva → justificativa
 - `app/decisao.py` — System 1: Gemini Decision 1 (Decisions API, `v1beta`)
 - `app/embedding.py` — embedding da ocorrência para os casos parecidos (`gemini-embedding-001`, 768 dimensões), ao registrar e ao concluir (SQUAD1-116)
-- `app/justificativa.py` — System 2: frase da justificativa (Pydantic AI + Gemini 3.5 Flash Lite)
+- `app/justificativa.py` — System 2: frase da justificativa e título curto, numa chamada só (Pydantic AI + Gemini 3.5 Flash Lite)
+- `app/titulo.py` — título pelas primeiras palavras do relato quando a IA não escreve, e a limpeza de dados pessoais (e-mail, telefone, CPF, unidade) nos dois caminhos (SQUAD1-113)
 - `app/trava.py` — trava de palavras de risco (força `urgente`) e a comparação por palavra usada
   também pelas regras
 - `app/config.py` — variáveis de ambiente via `pydantic-settings`
@@ -42,5 +43,8 @@ uv add <pacote>          # nunca pip install
 - Chaves (`LLM_API_KEY`, `WEBHOOK_SECRET`, `SUPABASE_SECRET_KEY`) só em `.env`; atualize o
   `.env.example`. A chave secreta do Supabase (papel `service_role`) existe só aqui no servidor,
   nunca no front. A chave nova (`sb_secret_...`) vai só no cabeçalho `apikey`.
+- Passou a ler uma tabela nova pela REST (inclusive num embed como `classificacoes_ia(id)`)?
+  A migração precisa de `grant select on public.<tabela> to service_role`.
+  Sem ele, projetos novos do Supabase respondem 403 (SQUAD1-94).
 - Urgência só com os valores do banco: `urgente`, `alta`, `normal`, `baixa` (SQUAD1-56).
 - Type hints em tudo; formatação pelo ruff.

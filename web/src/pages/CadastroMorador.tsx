@@ -2,6 +2,7 @@ import { useEffect, useState, type SubmitEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { criarConta, validarSenha } from '../auth/cadastro'
 import { useRedirecionarLogado } from '../auth/useRedirecionarLogado'
+import { CampoCelular } from '../components/CampoCelular'
 import { CamposDeAcesso } from '../components/CamposDeAcesso'
 import { MarcaCaixa } from '../components/MarcaCaixa'
 import { listarCondominios, type CondominioPublico } from '../lib/condominios'
@@ -26,6 +27,8 @@ export function CadastroMorador() {
 
   const [condominioId, setCondominioId] = useState('')
   const [nome, setNome] = useState('')
+  const [celular, setCelular] = useState('')
+  const [erroCelular, setErroCelular] = useState<string | null>(null)
   const [unidade, setUnidade] = useState('')
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
@@ -57,12 +60,14 @@ export function CadastroMorador() {
     const escolhido = condominios.find((c) => c.id === condominioId)
     if (escolhido && !normalizar(escolhido.nome).includes(normalizar(texto))) {
       setCondominioId('')
+      setErroCelular(null)
     }
   }
 
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
     setErro(null)
+    setErroCelular(null)
 
     // Validações aqui, e não com required/minLength, para aparecer a nossa mensagem.
     if (!condominioId) {
@@ -88,12 +93,17 @@ export function CadastroMorador() {
     // O papel e o vínculo de verdade são gravados pelo banco, nunca lidos daqui pelo front.
     const resultado = await criarConta(email, senha, {
       nome: nome.trim(),
+      celular,
       tipo_cadastro: 'morador',
       condominio_id: condominioId,
       unidade: unidade.trim(),
     })
     setEnviando(false)
 
+    if (resultado.erroCelular) {
+      setErroCelular(resultado.erroCelular)
+      return
+    }
     if (resultado.erro) {
       setErro(resultado.erro)
       return
@@ -150,7 +160,10 @@ export function CadastroMorador() {
                   <select
                     aria-labelledby="rotulo-condominio"
                     value={condominioId}
-                    onChange={(e) => setCondominioId(e.target.value)}
+                    onChange={(e) => {
+                      setCondominioId(e.target.value)
+                      setErroCelular(null)
+                    }}
                   >
                     <option value="">
                       {filtrados.length > 0
@@ -188,6 +201,15 @@ export function CadastroMorador() {
                 onChange={(e) => setUnidade(e.target.value)}
               />
             </label>
+            <CampoCelular
+              valor={celular}
+              erro={erroCelular}
+              onChange={(valor) => {
+                setCelular(valor)
+                setErroCelular(null)
+              }}
+              onVazio={() => setErroCelular('Informe o celular com DDD.')}
+            />
             <CamposDeAcesso
               email={email}
               senha={senha}
