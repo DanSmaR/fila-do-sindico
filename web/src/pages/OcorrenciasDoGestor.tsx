@@ -4,9 +4,18 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { filtrarFila, TODOS } from '../lib/filtroFila'
 import { ROTULO_URGENCIA, URGENCIAS, type Urgencia } from '../lib/prioridade'
+import {
+  mensagemDeErroDelegacao,
+  rotuloFuncao,
+  sugestoesPorOcorrencia,
+  type FuncionarioSugerido,
+  type SugestaoDaOcorrencia,
+  type SugestaoLinha,
+} from '../lib/sugestaoFuncionario'
 import { supabase } from '../lib/supabase'
 import { dataCompleta, tempoRelativo } from '../lib/tempo'
 import { tituloDaOcorrencia } from '../lib/tituloDaOcorrencia'
+import { linkDaTarefa, linkDoWhatsApp, mensagemDaTarefa } from '../lib/whatsapp'
 import { DelegarOcorrencia } from './DelegarOcorrencia'
 import { JanelaOcorrencia } from './JanelaOcorrencia'
 import {
@@ -73,6 +82,16 @@ function buscarConclusoes() {
     .select('ocorrencia_id, created_at, profiles(nome)')
     .eq('status_novo', 'concluido')
     .returns<Conclusao[]>()
+}
+
+// Sugestões de funcionário gravadas pela IA para ocorrências em Novo (SQUAD1-110 / SQUAD1-120).
+function buscarSugestoes() {
+  return supabase
+    .from('sugestoes_funcionario')
+    .select(
+      'id, ocorrencia_id, funcionario_id, motivo, created_at, funcionarios(id, nome, funcao, celular, ativo)',
+    )
+    .returns<SugestaoLinha[]>()
 }
 
 // Uma ocorrência tem no máximo uma delegação ativa. O comentário só vale se a conclusão mais
@@ -208,11 +227,20 @@ export function OcorrenciasDoGestor() {
   // Filtro por prioridade (SQUAD1-103). Como o de condomínio, não é lembrado ao recarregar.
   const [filtroPrioridade, setFiltroPrioridade] = useState<Urgencia | typeof TODOS>(TODOS)
   const [delegando, setDelegando] = useState<Ocorrencia | null>(null)
+  const [delegacaoEnviada, setDelegacaoEnviada] = useState<{
+    ocorrencia: Ocorrencia
+    delegado: { nome: string; whatsapp: string }
+  } | null>(null)
   const [delegacoes, setDelegacoes] = useState<Record<string, InfoDelegacao>>({})
   const [erroDelegacoes, setErroDelegacoes] = useState(false)
   const [conclusoes, setConclusoes] = useState<Conclusao[]>([])
   // Sobe a cada delegação ou troca de status, para recarregar responsáveis e comentários.
   const [versaoDelegacoes, setVersaoDelegacoes] = useState(0)
+  const [sugestoes, setSugestoes] = useState<Record<string, SugestaoDaOcorrencia>>({})
+  const [erroSugestoes, setErroSugestoes] = useState(false)
+  const [versaoSugestoes, setVersaoSugestoes] = useState(0)
+  const [enviandoSugestaoId, setEnviandoSugestaoId] = useState<string | null>(null)
+  const [erroEnvio, setErroEnvio] = useState<{ id: string; mensagem: string } | null>(null)
   const [motivosIA, setMotivosIA] = useState<Record<string, string | null>>({})
   const [decisoes, setDecisoes] = useState<Record<string, DecisaoPrioridade>>({})
   const [erroMotivos, setErroMotivos] = useState(false)
@@ -268,6 +296,23 @@ export function OcorrenciasDoGestor() {
       ativo = false
     }
   }, [versaoDelegacoes])
+
+  useEffect(() => {
+    let ativo = true
+    buscarSugestoes().then(({ data, error }) => {
+      if (!ativo) return
+      if (error) {
+        console.error('Erro ao carregar as sugestões de funcionário', error)
+        setErroSugestoes(true)
+        return
+      }
+      setErroSugestoes(false)
+      setSugestoes(sugestoesPorOcorrencia(data ?? []))
+    })
+    return () => {
+      ativo = false
+    }
+  }, [versaoSugestoes])
 
   // Sem tempo real (decisão da Riane): o motivo da IA chega ao recarregar a página.
   useEffect(() => {
@@ -337,10 +382,52 @@ export function OcorrenciasDoGestor() {
       setItens((atuais) =>
         atuais.map((o) => (o.id === id ? { ...o, status, concluido_em: concluidoEm } : o)),
       )
+      setErroEnvio((atual) => (atual?.id === id ? null : atual))
       // Trocar o status revoga o link ativo ("assumir de volta").
       setVersaoDelegacoes((v) => v + 1)
     }
     setSalvandoId(null)
+  }
+
+  async function enviarParaSugerido(ocorrencia: Ocorrencia, funcionario: FuncionarioSugerido) {
+    if (enviandoSugestaoId !== null) return
+    setErroEnvio(null)
+    setEnviandoSugestaoId(ocorrencia.id)
+    const { data: token, error } = await supabase.rpc('delegar_ocorrencia', {
+      p_ocorrencia_id: ocorrencia.id,
+      p_funcionario_id: funcionario.id,
+    })
+    setEnviandoSugestaoId(null)
+
+    if (error || typeof token !== 'string' || !token) {
+      console.error('Erro ao delegar a ocorrência para o sugerido', error)
+      setErroEnvio({
+        id: ocorrencia.id,
+        mensagem: error
+          ? mensagemDeErroDelegacao(error)
+          : 'Não foi possível delegar a ocorrência. Tente de novo.',
+      })
+      setVersaoSugestoes((v) => v + 1)
+      return
+    }
+
+    const texto = mensagemDaTarefa({
+      nomeFuncionario: funcionario.nome,
+      nomeCondominio: ocorrencia.condominio_nome ?? '',
+      local: ocorrencia.local,
+      descricao: ocorrencia.descricao,
+      link: linkDaTarefa(token),
+    })
+    const whatsapp = linkDoWhatsApp(funcionario.celular, texto)
+
+    setItens((atuais) =>
+      atuais.map((o) => (o.id === ocorrencia.id ? { ...o, status: 'delegado' } : o)),
+    )
+    setVersaoDelegacoes((v) => v + 1)
+    setDelegacaoEnviada({
+      ocorrencia,
+      delegado: { nome: funcionario.nome, whatsapp },
+    })
   }
 
   // Filtro por condomínio (SQUAD1-31): só de interface, sobre o que o banco já devolveu.
@@ -377,6 +464,9 @@ export function OcorrenciasDoGestor() {
   function cartao(o: Ocorrencia) {
     const concluida = delegacoes[o.id]?.concluida
     const destino = parametrosDaOcorrencia(o.id)
+    const sugestao = o.status === 'novo' ? sugestoes[o.id] : undefined
+    const funcaoSugerida =
+      sugestao?.tipo === 'sugerido' ? rotuloFuncao(sugestao.funcionario.funcao) : ''
     return (
       <li
         key={o.id}
@@ -509,10 +599,44 @@ export function OcorrenciasDoGestor() {
             type="button"
             className="botao quadro-delegar"
             aria-describedby={`descricao-${o.id}`}
-            onClick={() => setDelegando(o)}
+            onClick={(evento) => {
+              evento.stopPropagation()
+              setDelegando(o)
+            }}
           >
             <Send size={16} aria-hidden /> Delegar
           </button>
+        )}
+        {sugestao?.tipo === 'sugerido' && (
+          <div className="quadro-sugestao">
+            <p className="quadro-sugestao-texto">
+              → <strong className="quadro-sugestao-nome">{sugestao.funcionario.primeiroNome}</strong>
+              {funcaoSugerida && ` (${funcaoSugerida})`}
+            </p>
+            <button
+              type="button"
+              className="botao botao-principal quadro-sugestao-enviar"
+              aria-label={`Enviar para ${sugestao.funcionario.primeiroNome}`}
+              aria-describedby={`descricao-${o.id}`}
+              disabled={enviandoSugestaoId !== null}
+              onClick={(evento) => {
+                evento.stopPropagation()
+                void enviarParaSugerido(o, sugestao.funcionario)
+              }}
+            >
+              {enviandoSugestaoId === o.id ? 'Enviando…' : 'Enviar'}
+            </button>
+          </div>
+        )}
+        {sugestao?.tipo === 'sem_sugestao' && (
+          <div className="quadro-sugestao">
+            <p className="quadro-sugestao-texto">Sem sugestão de funcionário</p>
+          </div>
+        )}
+        {o.status === 'novo' && erroEnvio?.id === o.id && (
+          <p role="alert" className="campo-erro">
+            {erroEnvio.mensagem}
+          </p>
         )}
         {erroStatus?.id === o.id && (
           <p role="alert" className="campo-erro">
@@ -589,6 +713,11 @@ export function OcorrenciasDoGestor() {
               Não foi possível carregar os responsáveis das tarefas delegadas.
             </p>
           )}
+          {erroSugestoes && (
+            <p role="alert" className="aviso aviso-erro quadro-resumo">
+              Não foi possível carregar as sugestões de funcionário.
+            </p>
+          )}
           {/* Abas de contagem: só aparecem no celular, onde cabe uma coluna por vez */}
           <div className="opcoes quadro-abas" role="group" aria-label="Coluna do quadro">
             {COLUNAS.map((s) => (
@@ -650,9 +779,19 @@ export function OcorrenciasDoGestor() {
             setItens((atuais) =>
               atuais.map((o) => (o.id === id ? { ...o, status: 'delegado' } : o)),
             )
+            setErroEnvio((atual) => (atual?.id === id ? null : atual))
             setVersaoDelegacoes((v) => v + 1)
           }}
           aoFechar={() => setDelegando(null)}
+        />
+      )}
+
+      {delegacaoEnviada && (
+        <DelegarOcorrencia
+          ocorrencia={delegacaoEnviada.ocorrencia}
+          delegadoInicial={delegacaoEnviada.delegado}
+          aoDelegar={() => {}}
+          aoFechar={() => setDelegacaoEnviada(null)}
         />
       )}
     </section>
