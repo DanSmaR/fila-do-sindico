@@ -40,6 +40,17 @@ export type SugestaoDaOcorrencia =
       funcionarioDesativado: boolean
     }
 
+export type ResponsavelGestorLinha = {
+  ocorrencia_id: string
+  gestor_id: string
+  profiles: { nome: string } | null
+}
+
+export type ResponsavelGestor = {
+  gestorId: string
+  nome: string
+}
+
 export function primeiroNome(nome: string): string {
   return nome.trim().split(/\s+/)[0] ?? ''
 }
@@ -114,13 +125,54 @@ export function sugestoesPorOcorrencia(
   return mapa
 }
 
-// Mensagens que a própria função delegar_ocorrencia escreve para o usuário.
-export function mensagemDeErroDelegacao(error: { code?: string; message: string }): string {
+export function funcionarioSugeridoAtivo(
+  funcionarios: { id: string }[],
+  sugestao?: SugestaoDaOcorrencia,
+): string | null {
+  if (sugestao?.tipo !== 'sugerido') return null
+  return funcionarios.some((f) => f.id === sugestao.funcionario.id) ? sugestao.funcionario.id : null
+}
+
+export function ordenarFuncionariosComSugestao<T extends { id: string }>(
+  funcionarios: T[],
+  sugestao?: SugestaoDaOcorrencia,
+): T[] {
+  const sugeridoId = funcionarioSugeridoAtivo(funcionarios, sugestao)
+  if (!sugeridoId) return funcionarios
+  const indice = funcionarios.findIndex((f) => f.id === sugeridoId)
+  if (indice <= 0) return funcionarios
+  return [funcionarios[indice], ...funcionarios.slice(0, indice), ...funcionarios.slice(indice + 1)]
+}
+
+export function responsaveisGestorPorOcorrencia(
+  linhas: ResponsavelGestorLinha[],
+): Record<string, ResponsavelGestor> {
+  const mapa: Record<string, ResponsavelGestor> = {}
+  for (const linha of linhas) {
+    mapa[linha.ocorrencia_id] = {
+      gestorId: linha.gestor_id,
+      nome: linha.profiles?.nome ?? 'Gestor',
+    }
+  }
+  return mapa
+}
+
+function mensagemDeErroRpc(error: { code?: string; message: string }, padrao: string): string {
   if (
     (error.code === '22023' || error.code === '42501') &&
     !error.message.startsWith('permission denied')
   ) {
     return error.message
   }
-  return 'Não foi possível delegar a ocorrência. Tente de novo.'
+  return padrao
+}
+
+// Mensagens que a própria função delegar_ocorrencia escreve para o usuário.
+export function mensagemDeErroDelegacao(error: { code?: string; message: string }): string {
+  return mensagemDeErroRpc(error, 'Não foi possível delegar a ocorrência. Tente de novo.')
+}
+
+// Mensagens que a própria função assumir_ocorrencia escreve para o usuário.
+export function mensagemDeErroAssumir(error: { code?: string; message: string }): string {
+  return mensagemDeErroRpc(error, 'Não foi possível assumir a ocorrência. Tente de novo.')
 }

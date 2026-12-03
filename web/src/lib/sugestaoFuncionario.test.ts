@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
+  funcionarioSugeridoAtivo,
+  mensagemDeErroAssumir,
   mensagemDeErroDelegacao,
+  ordenarFuncionariosComSugestao,
   primeiroNome,
+  responsaveisGestorPorOcorrencia,
   rotuloFuncao,
   sugestoesPorOcorrencia,
+  type SugestaoDaOcorrencia,
   type SugestaoLinha,
 } from './sugestaoFuncionario'
 
@@ -202,5 +207,87 @@ describe('sugestaoFuncionario (SQUAD1-120)', () => {
         message: 'internal error',
       }),
     ).toBe('Não foi possível delegar a ocorrência. Tente de novo.')
+  })
+
+  it('identifica o sugerido ativo na lista e coloca no topo sem alterar a ordem dos demais (SQUAD1-121)', () => {
+    const lista = [
+      { id: 'func-claudia', nome: 'Cláudia Reis' },
+      { id: 'func-josue', nome: 'Josué Almeida' },
+      { id: 'func-sebastiao', nome: 'Sebastião Moura' },
+    ]
+    const sugestaoSebastiao: SugestaoDaOcorrencia = {
+      tipo: 'sugerido',
+      sugestaoId: 'sug-1',
+      motivo: 'Zelador do prédio com menor carga.',
+      funcionario: {
+        id: 'func-sebastiao',
+        nome: 'Sebastião Moura',
+        primeiroNome: 'Sebastião',
+        funcao: 'Zelador',
+        celular: '5511900000101',
+      },
+    }
+    const sugestaoDesativado: SugestaoDaOcorrencia = {
+      tipo: 'sugerido',
+      sugestaoId: 'sug-2',
+      motivo: 'Antigo',
+      funcionario: {
+        id: 'func-removido',
+        nome: 'Pedro',
+        primeiroNome: 'Pedro',
+        funcao: 'Zelador',
+        celular: '5511900000199',
+      },
+    }
+    const semSugestao: SugestaoDaOcorrencia = {
+      tipo: 'sem_sugestao',
+      sugestaoId: 'sug-3',
+      motivo: 'Ninguém cuida de elevador.',
+      funcionarioDesativado: false,
+    }
+
+    expect(funcionarioSugeridoAtivo(lista, sugestaoSebastiao)).toBe('func-sebastiao')
+    expect(funcionarioSugeridoAtivo(lista, sugestaoDesativado)).toBeNull()
+    expect(funcionarioSugeridoAtivo(lista, semSugestao)).toBeNull()
+    expect(funcionarioSugeridoAtivo(lista, undefined)).toBeNull()
+
+    const ordenada = ordenarFuncionariosComSugestao(lista, sugestaoSebastiao)
+    expect(ordenada.map((f) => f.id)).toEqual(['func-sebastiao', 'func-claudia', 'func-josue'])
+    // Não muta o array original.
+    expect(lista.map((f) => f.id)).toEqual(['func-claudia', 'func-josue', 'func-sebastiao'])
+    expect(ordenarFuncionariosComSugestao(lista, semSugestao)).toBe(lista)
+  })
+
+  it('mapeia responsáveis gestores ("Eu cuido") e traduz erros de assumir_ocorrencia', () => {
+    expect(
+      responsaveisGestorPorOcorrencia([
+        { ocorrencia_id: 'oco-1', gestor_id: 'gestor-1', profiles: { nome: 'Helena Prado' } },
+        { ocorrencia_id: 'oco-2', gestor_id: 'gestor-2', profiles: null },
+      ]),
+    ).toEqual({
+      'oco-1': { gestorId: 'gestor-1', nome: 'Helena Prado' },
+      'oco-2': { gestorId: 'gestor-2', nome: 'Gestor' },
+    })
+
+    expect(
+      mensagemDeErroAssumir({
+        code: '22023',
+        message: 'Não é possível assumir uma ocorrência concluída.',
+      }),
+    ).toBe('Não é possível assumir uma ocorrência concluída.')
+
+    expect(
+      mensagemDeErroAssumir({
+        code: '42501',
+        message: 'Apenas o gestor do condomínio pode assumir esta ocorrência.',
+      }),
+    ).toBe('Apenas o gestor do condomínio pode assumir esta ocorrência.')
+
+    expect(
+      mensagemDeErroAssumir({
+        code: '42501',
+        message: 'permission denied for function assumir_ocorrencia',
+      }),
+    ).toBe('Não foi possível assumir a ocorrência. Tente de novo.')
   })
 })
