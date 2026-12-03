@@ -27,6 +27,8 @@ npm run build     # checagem de tipos + build
 - `src/lib/cnpj.ts` — máscara e limpeza de CNPJ.
 - `src/lib/celular.ts` — máscara do celular e conversão para o formato do WhatsApp
   (`5511999998888`, como o banco guarda).
+- `src/lib/sugestaoFuncionario.ts` — seleção da sugestão mais recente, ordenação da janela
+  de delegar, responsáveis gestores e mensagens de erro na delegação e assunção.
 - `src/lib/tempo.ts` — tempo relativo e data completa para listas.
 - `src/lib/whatsapp.ts` — mensagem e links do WhatsApp e da tarefa, na delegação.
 
@@ -35,7 +37,7 @@ npm run build     # checagem de tipos + build
 | Rota | Quem acessa | Tela |
 | --- | --- | --- |
 | `/login` | Público | Login |
-| `/quadro` | `gestor` | Quadro de ocorrências, com filtros por condomínio e por prioridade, seleção para agrupar ocorrências (`rpc('juntar_ocorrencias')`) e aprovação/recusa de cadastros pendentes |
+| `/quadro` | `gestor` | Quadro de ocorrências, com filtros por condomínio e por prioridade, seleção para agrupar ocorrências (`rpc('juntar_ocorrencias')`) e aprovação/recusa de cadastros pendentes. O parâmetro `?ocorrencia=<id>` abre o relato da ocorrência acima da fila |
 | `/condominios` | `gestor` | Cadastro (`rpc('cadastrar_condominio')`) e lista dos condomínios do gestor |
 | `/funcionarios` | `gestor` | Cadastro (`rpc('cadastrar_funcionario')`), lista e desativação (`rpc('desativar_funcionario')`) dos funcionários dos condomínios do gestor |
 | `/minhas-ocorrencias` | `morador` | Ocorrências do morador |

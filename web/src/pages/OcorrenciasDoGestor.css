@@ -124,6 +124,10 @@
   margin-top: var(--espaco-3);
 }
 
+.quadro-cartao .quadro-status select {
+  cursor: pointer;
+}
+
 /* Filtros por condomínio (SQUAD1-31) e por prioridade (SQUAD1-103), acima da lista. No
    celular, um embaixo do outro quando não cabem lado a lado. */
 .quadro-filtros {
@@ -149,7 +153,7 @@
   font-size: var(--texto-sm);
 }
 
-.quadro-status select:disabled {
+.quadro-cartao .quadro-status select:disabled {
   opacity: 0.6;
   cursor: progress;
 }
@@ -161,6 +165,7 @@
 
 /* Responsável e comentário do funcionário no card (SQUAD1-78). */
 .quadro-responsavel {
+  display: flex;
   margin-top: var(--espaco-3);
 }
 
@@ -367,4 +372,31 @@
   .quadro-barra-agrupar .botao {
     width: 100%;
   }
+}
+
+/* Sugestão de funcionário e botão Enviar no card em Novo (SQUAD1-120). */
+.quadro-sugestao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-2);
+  flex-wrap: wrap;
+  margin-top: var(--espaco-3);
+  padding-top: var(--espaco-3);
+  border-top: var(--borda);
+}
+
+.quadro-sugestao-texto {
+  font-size: var(--texto-sm);
+  color: var(--cor-texto-secundario);
+  overflow-wrap: anywhere;
+}
+
+.quadro-sugestao-nome {
+  color: var(--cor-texto);
+  font-weight: var(--peso-forte);
+}
+
+.quadro-sugestao-enviar {
+  flex-shrink: 0;
 }
