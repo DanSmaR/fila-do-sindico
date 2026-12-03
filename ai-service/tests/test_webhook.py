@@ -117,6 +117,7 @@ def test_grava_a_origem_e_o_modelo_que_o_classificar_devolve(monkeypatch):
         origem="ia",
         modelo_versao="gemini-decision-1",
         confianca=0.93,
+        titulo="Infiltração no teto do salão",
     )
     monkeypatch.setattr(webhook, "classificar", lambda _ocorrencia: vindo_da_ia)
 
