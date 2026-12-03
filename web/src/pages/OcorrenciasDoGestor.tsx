@@ -1,6 +1,8 @@
 import { Clock, MessageSquareText, Repeat, Send, User, UserCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthProvider'
+import { filtrarFila, TODOS } from '../lib/filtroFila'
+import { ROTULO_URGENCIA, URGENCIAS } from '../lib/prioridade'
 import { supabase } from '../lib/supabase'
 import { dataCompleta, tempoRelativo } from '../lib/tempo'
 import { DelegarOcorrencia } from './DelegarOcorrencia'
@@ -137,9 +139,6 @@ function buscarOcorrencias() {
   return supabase.rpc('listar_ocorrencias_gestor')
 }
 
-// Valor do filtro que mostra todos os condomínios (a visão padrão do painel).
-const TODOS = 'todos'
-
 // Motivo da prioridade (SQUAD1-64): a frase da IA (classificacoes_ia) e a última decisão do
 // gestor (decisoes). O RLS deixa só o gestor ativo do condomínio e o admin lerem as duas.
 type Classificacao = { ocorrencia_id: string; justificativa: string | null; created_at: string }
@@ -197,6 +196,8 @@ export function OcorrenciasDoGestor() {
   const [salvandoId, setSalvandoId] = useState<string | null>(null)
   const [erroStatus, setErroStatus] = useState<{ id: string; mensagem: string } | null>(null)
   const [filtroCondominio, setFiltroCondominio] = useState(TODOS)
+  // Filtro por prioridade (SQUAD1-103). Como o de condomínio, não é lembrado ao recarregar.
+  const [filtroPrioridade, setFiltroPrioridade] = useState<Urgencia | typeof TODOS>(TODOS)
   const [delegando, setDelegando] = useState<Ocorrencia | null>(null)
   const [delegacoes, setDelegacoes] = useState<Record<string, InfoDelegacao>>({})
   const [erroDelegacoes, setErroDelegacoes] = useState(false)
@@ -337,8 +338,7 @@ export function OcorrenciasDoGestor() {
     ...new Map(itens.map((o) => [o.condominio_id, o.condominio_nome ?? 'Condomínio'])),
   ].sort(([, a], [, b]) => a.localeCompare(b, 'pt-BR'))
 
-  const visiveis =
-    filtroCondominio === TODOS ? itens : itens.filter((o) => o.condominio_id === filtroCondominio)
+  const visiveis = filtrarFila(itens, filtroCondominio, filtroPrioridade)
 
   const totalCondominios = new Set(visiveis.map((o) => o.condominio_id)).size
 
@@ -506,22 +506,38 @@ export function OcorrenciasDoGestor() {
             {visiveis.length} {visiveis.length === 1 ? 'ocorrência' : 'ocorrências'} em{' '}
             {totalCondominios} {totalCondominios === 1 ? 'condomínio' : 'condomínios'}
           </p>
-          {condominios.length > 1 && (
+          <div className="quadro-filtros">
+            {condominios.length > 1 && (
+              <label className="quadro-filtro">
+                <span className="cartao-meta">Mostrar</span>
+                <select
+                  value={filtroCondominio}
+                  onChange={(e) => setFiltroCondominio(e.target.value)}
+                >
+                  <option value={TODOS}>Todos os condomínios</option>
+                  {condominios.map(([id, nome]) => (
+                    <option key={id} value={id}>
+                      {nome}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="quadro-filtro">
-              <span className="cartao-meta">Mostrar</span>
+              <span className="cartao-meta">Prioridade</span>
               <select
-                value={filtroCondominio}
-                onChange={(e) => setFiltroCondominio(e.target.value)}
+                value={filtroPrioridade}
+                onChange={(e) => setFiltroPrioridade(e.target.value as Urgencia | typeof TODOS)}
               >
-                <option value={TODOS}>Todos os condomínios</option>
-                {condominios.map(([id, nome]) => (
-                  <option key={id} value={id}>
-                    {nome}
+                <option value={TODOS}>Todas as prioridades</option>
+                {URGENCIAS.map((u) => (
+                  <option key={u} value={u}>
+                    {ROTULO_URGENCIA[u]}
                   </option>
                 ))}
               </select>
             </label>
-          )}
+          </div>
           {erroMotivos && (
             <p role="alert" className="aviso aviso-erro quadro-resumo">
               Não foi possível carregar os motivos das prioridades.

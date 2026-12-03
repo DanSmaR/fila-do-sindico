@@ -5,6 +5,7 @@ import pytest
 from app.classifier import classificar, classificar_por_regras
 from app.config import settings
 from app.decisao import Decisao
+from app.justificativa import TextosDaIA
 from app.schemas import OcorrenciaEntrada
 from app.trava import EXCECOES, aplicar_trava, normalizar_texto, remover_excecoes
 
@@ -91,7 +92,9 @@ def test_decision_1_recebe_o_texto_original_e_pode_marcar_urgente(monkeypatch) -
     resultado = classificar(
         OcorrenciaEntrada(descricao=descricao),
         decisor=decisor,
-        justificar=lambda descricao, local, urgencia: "Morador com asma passando mal.",
+        justificar=lambda descricao, local, urgencia: TextosDaIA(
+            "Morador com asma passando mal.", "Fumaça de cigarro entrando pelo duto"
+        ),
     )
     assert recebidas == [descricao]
     assert resultado.classificacao.urgencia == "urgente"
@@ -149,9 +152,9 @@ def _classificar_com_ia(monkeypatch, descricao: str, urgencia_da_ia: str, catego
     monkeypatch.setattr(settings, "llm_api_key", "chave-falsa-de-teste")
     urgencias_justificadas: list[str] = []
 
-    def justificar(descricao: str, local: str | None, urgencia: str) -> str:
+    def justificar(descricao: str, local: str | None, urgencia: str) -> TextosDaIA:
         urgencias_justificadas.append(urgencia)
-        return "Frase de teste."
+        return TextosDaIA("Frase de teste.", "Título de teste")
 
     resultado = classificar(
         OcorrenciaEntrada(descricao=descricao),
@@ -202,6 +205,6 @@ def test_piso_olha_so_a_descricao(monkeypatch) -> None:
     resultado = classificar(
         OcorrenciaEntrada(descricao="Lâmpada queimada", local="Escada de incêndio"),
         decisor=_decisor_fixo("normal", "eletrica"),
-        justificar=lambda descricao, local, urgencia: "Frase de teste.",
+        justificar=lambda descricao, local, urgencia: TextosDaIA("Frase de teste.", "Título"),
     )
     assert resultado.classificacao.urgencia == "normal"
