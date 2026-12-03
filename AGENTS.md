@@ -71,6 +71,8 @@ Detalhes, regras de acesso e funções em `supabase/AGENTS.md`.
   escrita só por funções
 - `sugestoes_funcionario`, `decisoes_responsavel` e `responsaveis_gestor`: quem a IA sugere para resolver, o que o síndico decidiu e o síndico responsável ("Eu cuido").
   Só o gestor lê
+- `comentarios_ocorrencia`: comentários internos do síndico nas ocorrências, visíveis só ao
+  gestor ativo do condomínio e gravados só por função
 - `embeddings_ocorrencia`: vetor de 768 dimensões de cada ocorrência (`pgvector`) para busca de
   casos parecidos, sem acesso direto pela API (leitura e escrita só por funções)
 

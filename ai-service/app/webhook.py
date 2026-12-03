@@ -18,6 +18,7 @@ from app import banco
 from app.classifier import classificar
 from app.config import settings
 from app.schemas import OcorrenciaEntrada
+from app.sugestao import sugerir_e_gravar
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,12 @@ def classificar_e_gravar(ocorrencia_id: UUID) -> None:
         logger.info("Ocorrência %s classificada e gravada.", ocorrencia_id)
     except Exception:
         logger.exception("Falha ao classificar a ocorrência %s.", ocorrencia_id)
+        return
+    # A sugestão de funcionário (SQUAD1-119) falha sozinha: a prioridade já está gravada.
+    try:
+        sugerir_e_gravar(ocorrencia_id)
+    except Exception:
+        logger.exception("Falha ao sugerir funcionário para a ocorrência %s.", ocorrencia_id)
 
 
 @router.post(

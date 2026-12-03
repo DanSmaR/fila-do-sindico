@@ -1,17 +1,31 @@
 import { Clock, MessageSquareText, Repeat, Send, User, UserCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { filtrarFila, TODOS } from '../lib/filtroFila'
-import { ROTULO_URGENCIA, URGENCIAS } from '../lib/prioridade'
+import { ROTULO_URGENCIA, URGENCIAS, type Urgencia } from '../lib/prioridade'
+import {
+  mensagemDeErroDelegacao,
+  responsaveisGestorPorOcorrencia,
+  rotuloFuncao,
+  sugestoesPorOcorrencia,
+  type FuncionarioSugerido,
+  type ResponsavelGestor,
+  type ResponsavelGestorLinha,
+  type SugestaoDaOcorrencia,
+  type SugestaoLinha,
+} from '../lib/sugestaoFuncionario'
 import { supabase } from '../lib/supabase'
 import { dataCompleta, tempoRelativo } from '../lib/tempo'
+import { tituloDaOcorrencia } from '../lib/tituloDaOcorrencia'
+import { linkDaTarefa, linkDoWhatsApp, mensagemDaTarefa } from '../lib/whatsapp'
 import { DelegarOcorrencia } from './DelegarOcorrencia'
+import { JanelaOcorrencia } from './JanelaOcorrencia'
 import {
   EtiquetaPrioridade,
   MotivoPrioridade,
   SeletorPrioridade,
   type DecisaoPrioridade,
-  type Urgencia,
 } from './PrioridadeNoCard'
 import './OcorrenciasDoGestor.css'
 
@@ -24,6 +38,7 @@ type Ocorrencia = {
   condominio_id: string
   local: string | null
   descricao: string
+  titulo_curto?: string | null
   status: Status
   urgencia_atual: Urgencia | null
   created_at: string
@@ -48,7 +63,11 @@ type InfoDelegacao = {
   concluida?: { nome: string; comentario: string | null; concluidaEm: string }
 }
 
-type Conclusao = { ocorrencia_id: string; created_at: string }
+type Conclusao = {
+  ocorrencia_id: string
+  created_at: string
+  profiles: { nome: string } | null
+}
 
 function buscarDelegacoes() {
   return supabase
@@ -63,9 +82,27 @@ function buscarDelegacoes() {
 function buscarConclusoes() {
   return supabase
     .from('historico_status')
-    .select('ocorrencia_id, created_at')
+    .select('ocorrencia_id, created_at, profiles(nome)')
     .eq('status_novo', 'concluido')
     .returns<Conclusao[]>()
+}
+
+// Sugestões de funcionário gravadas pela IA para ocorrências em Novo (SQUAD1-110 / SQUAD1-120).
+function buscarSugestoes() {
+  return supabase
+    .from('sugestoes_funcionario')
+    .select(
+      'id, ocorrencia_id, funcionario_id, motivo, created_at, funcionarios(id, nome, funcao, celular, ativo)',
+    )
+    .returns<SugestaoLinha[]>()
+}
+
+// Síndico responsável ("Eu cuido") em Em andamento e Concluído (SQUAD1-110 / SQUAD1-121).
+function buscarResponsaveisGestor() {
+  return supabase
+    .from('responsaveis_gestor')
+    .select('ocorrencia_id, gestor_id, profiles(nome)')
+    .returns<ResponsavelGestorLinha[]>()
 }
 
 // Uma ocorrência tem no máximo uma delegação ativa. O comentário só vale se a conclusão mais
@@ -188,6 +225,8 @@ function mensagemDaPrioridade(error: { code?: string; message: string }): string
 }
 
 export function OcorrenciasDoGestor() {
+  const [parametros, definirParametros] = useSearchParams()
+  const ocorrenciaId = parametros.get('ocorrencia')
   const { session } = useAuth()
   const meuId = session?.user.id
   const [itens, setItens] = useState<Ocorrencia[]>([])
@@ -199,10 +238,23 @@ export function OcorrenciasDoGestor() {
   // Filtro por prioridade (SQUAD1-103). Como o de condomínio, não é lembrado ao recarregar.
   const [filtroPrioridade, setFiltroPrioridade] = useState<Urgencia | typeof TODOS>(TODOS)
   const [delegando, setDelegando] = useState<Ocorrencia | null>(null)
+  const [delegacaoEnviada, setDelegacaoEnviada] = useState<{
+    ocorrencia: Ocorrencia
+    delegado: { nome: string; whatsapp: string }
+  } | null>(null)
   const [delegacoes, setDelegacoes] = useState<Record<string, InfoDelegacao>>({})
+  const [responsaveisGestor, setResponsaveisGestor] = useState<Record<string, ResponsavelGestor>>(
+    {},
+  )
   const [erroDelegacoes, setErroDelegacoes] = useState(false)
+  const [conclusoes, setConclusoes] = useState<Conclusao[]>([])
   // Sobe a cada delegação ou troca de status, para recarregar responsáveis e comentários.
   const [versaoDelegacoes, setVersaoDelegacoes] = useState(0)
+  const [sugestoes, setSugestoes] = useState<Record<string, SugestaoDaOcorrencia>>({})
+  const [erroSugestoes, setErroSugestoes] = useState(false)
+  const [versaoSugestoes, setVersaoSugestoes] = useState(0)
+  const [enviandoSugestaoId, setEnviandoSugestaoId] = useState<string | null>(null)
+  const [erroEnvio, setErroEnvio] = useState<{ id: string; mensagem: string } | null>(null)
   const [motivosIA, setMotivosIA] = useState<Record<string, string | null>>({})
   const [decisoes, setDecisoes] = useState<Record<string, DecisaoPrioridade>>({})
   const [erroMotivos, setErroMotivos] = useState(false)
@@ -242,21 +294,42 @@ export function OcorrenciasDoGestor() {
   useEffect(() => {
     // Ignora a resposta de uma busca antiga, se outra troca já pediu uma nova.
     let ativo = true
-    Promise.all([buscarDelegacoes(), buscarConclusoes()]).then(([delegacoesLidas, conclusoes]) => {
-      if (!ativo) return
-      const error = delegacoesLidas.error ?? conclusoes.error
-      if (error) {
-        console.error('Erro ao carregar as delegações', error)
-        setErroDelegacoes(true)
-      } else {
-        setErroDelegacoes(false)
-        setDelegacoes(porOcorrencia(delegacoesLidas.data ?? [], conclusoes.data ?? []))
-      }
-    })
+    Promise.all([buscarDelegacoes(), buscarConclusoes(), buscarResponsaveisGestor()]).then(
+      ([delegacoesLidas, conclusoes, responsaveisLidos]) => {
+        if (!ativo) return
+        const error = delegacoesLidas.error ?? conclusoes.error ?? responsaveisLidos.error
+        if (error) {
+          console.error('Erro ao carregar as delegações', error)
+          setErroDelegacoes(true)
+        } else {
+          setErroDelegacoes(false)
+          setDelegacoes(porOcorrencia(delegacoesLidas.data ?? [], conclusoes.data ?? []))
+          setConclusoes(conclusoes.data ?? [])
+          setResponsaveisGestor(responsaveisGestorPorOcorrencia(responsaveisLidos.data ?? []))
+        }
+      },
+    )
     return () => {
       ativo = false
     }
   }, [versaoDelegacoes])
+
+  useEffect(() => {
+    let ativo = true
+    buscarSugestoes().then(({ data, error }) => {
+      if (!ativo) return
+      if (error) {
+        console.error('Erro ao carregar as sugestões de funcionário', error)
+        setErroSugestoes(true)
+        return
+      }
+      setErroSugestoes(false)
+      setSugestoes(sugestoesPorOcorrencia(data ?? []))
+    })
+    return () => {
+      ativo = false
+    }
+  }, [versaoSugestoes])
 
   // Sem tempo real (decisão da Riane): o motivo da IA chega ao recarregar a página.
   useEffect(() => {
@@ -326,10 +399,52 @@ export function OcorrenciasDoGestor() {
       setItens((atuais) =>
         atuais.map((o) => (o.id === id ? { ...o, status, concluido_em: concluidoEm } : o)),
       )
+      setErroEnvio((atual) => (atual?.id === id ? null : atual))
       // Trocar o status revoga o link ativo ("assumir de volta").
       setVersaoDelegacoes((v) => v + 1)
     }
     setSalvandoId(null)
+  }
+
+  async function enviarParaSugerido(ocorrencia: Ocorrencia, funcionario: FuncionarioSugerido) {
+    if (enviandoSugestaoId !== null) return
+    setErroEnvio(null)
+    setEnviandoSugestaoId(ocorrencia.id)
+    const { data: token, error } = await supabase.rpc('delegar_ocorrencia', {
+      p_ocorrencia_id: ocorrencia.id,
+      p_funcionario_id: funcionario.id,
+    })
+    setEnviandoSugestaoId(null)
+
+    if (error || typeof token !== 'string' || !token) {
+      console.error('Erro ao delegar a ocorrência para o sugerido', error)
+      setErroEnvio({
+        id: ocorrencia.id,
+        mensagem: error
+          ? mensagemDeErroDelegacao(error)
+          : 'Não foi possível delegar a ocorrência. Tente de novo.',
+      })
+      setVersaoSugestoes((v) => v + 1)
+      return
+    }
+
+    const texto = mensagemDaTarefa({
+      nomeFuncionario: funcionario.nome,
+      nomeCondominio: ocorrencia.condominio_nome ?? '',
+      local: ocorrencia.local,
+      descricao: ocorrencia.descricao,
+      link: linkDaTarefa(token),
+    })
+    const whatsapp = linkDoWhatsApp(funcionario.celular, texto)
+
+    setItens((atuais) =>
+      atuais.map((o) => (o.id === ocorrencia.id ? { ...o, status: 'delegado' } : o)),
+    )
+    setVersaoDelegacoes((v) => v + 1)
+    setDelegacaoEnviada({
+      ocorrencia,
+      delegado: { nome: funcionario.nome, whatsapp },
+    })
   }
 
   // Filtro por condomínio (SQUAD1-31): só de interface, sobre o que o banco já devolveu.
@@ -346,10 +461,41 @@ export function OcorrenciasDoGestor() {
     COLUNAS.map((s) => [s, visiveis.filter((o) => o.status === s).sort(ordemNaColuna)]),
   ) as Record<Status, Ocorrencia[]>
 
+  function parametrosDaOcorrencia(id: string | null) {
+    const novos = new URLSearchParams(parametros)
+    if (id) novos.set('ocorrencia', id)
+    else novos.delete('ocorrencia')
+    return novos
+  }
+
+  const aberta = itens.find((o) => o.id === ocorrenciaId)
+  const conclusao = conclusoes
+    .filter((item) => item.ocorrencia_id === aberta?.id)
+    .reduce<Conclusao | undefined>(
+      (ultima, item) => !ultima || Date.parse(item.created_at) > Date.parse(ultima.created_at)
+        ? item
+        : ultima,
+      undefined,
+    )
+
   function cartao(o: Ocorrencia) {
     const concluida = delegacoes[o.id]?.concluida
+    const responsavelGestor = responsaveisGestor[o.id]
+    const destino = parametrosDaOcorrencia(o.id)
+    const sugestao = o.status === 'novo' ? sugestoes[o.id] : undefined
+    const funcaoSugerida =
+      sugestao?.tipo === 'sugerido' ? rotuloFuncao(sugestao.funcionario.funcao) : ''
     return (
-      <li key={o.id} className={o.status === 'concluido' ? 'cartao cartao-apagado' : 'cartao'}>
+      <li
+        key={o.id}
+        className={o.status === 'concluido' ? 'cartao cartao-apagado quadro-cartao' : 'cartao quadro-cartao'}
+        onClick={(evento) => {
+          if (!(evento.target instanceof Element)) return
+          if (evento.target.closest('a, button, label, select, textarea, input, summary')) return
+          if (window.getSelection()?.toString()) return
+          definirParametros(destino)
+        }}
+      >
         {/* A concluída que a IA não classificou fica sem etiqueta (decisão da Riane) */}
         {!(o.status === 'concluido' && !o.urgencia_atual) && (
           <EtiquetaPrioridade urgencia={o.urgencia_atual} />
@@ -359,7 +505,9 @@ export function OcorrenciasDoGestor() {
           {o.local && ` · ${o.local}`}
         </p>
         <p id={`descricao-${o.id}`} className="cartao-titulo quadro-descricao">
-          {o.descricao}
+          <Link className="quadro-link-ocorrencia" to={{ search: destino.toString() }}>
+            {tituloDaOcorrencia(o)}
+          </Link>
         </p>
         <p className="cartao-meta quadro-rodape">
           <span className="quadro-info">
@@ -388,9 +536,10 @@ export function OcorrenciasDoGestor() {
           decisao={decisoes[o.id]}
           aoDefinir={(urgencia, justificativa) => definirPrioridade(o.id, urgencia, justificativa)}
         />
-        <label className="quadro-status">
-          <span className="cartao-meta">Status</span>
+        <div className="quadro-status">
+          <label htmlFor={`status-${o.id}`} className="cartao-meta">Status</label>
           <select
+            id={`status-${o.id}`}
             value={o.status}
             aria-describedby={
               o.status === 'delegado'
@@ -412,7 +561,7 @@ export function OcorrenciasDoGestor() {
               </option>
             ))}
           </select>
-        </label>
+        </div>
         {o.status === 'delegado' && (
           <>
             <p className="cartao-meta quadro-info quadro-responsavel">
@@ -428,11 +577,26 @@ export function OcorrenciasDoGestor() {
               type="button"
               className="botao quadro-delegar"
               aria-describedby={`descricao-${o.id}`}
-              onClick={() => setDelegando(o)}
+              onClick={(evento) => {
+                evento.stopPropagation()
+                setDelegando(o)
+              }}
             >
               <Repeat size={16} aria-hidden /> Trocar responsável
             </button>
           </>
+        )}
+        {o.status === 'em_andamento' && responsavelGestor && (
+          <p className="cartao-meta quadro-info quadro-responsavel">
+            <UserCheck size={14} aria-hidden />
+            Responsável: {responsavelGestor.gestorId === meuId ? 'você' : responsavelGestor.nome}
+          </p>
+        )}
+        {o.status === 'concluido' && !concluida && responsavelGestor && (
+          <p className="cartao-meta quadro-info quadro-responsavel">
+            <UserCheck size={14} aria-hidden />
+            Responsável: {responsavelGestor.gestorId === meuId ? 'você' : responsavelGestor.nome}
+          </p>
         )}
         {o.status === 'concluido' && concluida && (
           <div className="quadro-comentario">
@@ -468,10 +632,44 @@ export function OcorrenciasDoGestor() {
             type="button"
             className="botao quadro-delegar"
             aria-describedby={`descricao-${o.id}`}
-            onClick={() => setDelegando(o)}
+            onClick={(evento) => {
+              evento.stopPropagation()
+              setDelegando(o)
+            }}
           >
             <Send size={16} aria-hidden /> Delegar
           </button>
+        )}
+        {sugestao?.tipo === 'sugerido' && (
+          <div className="quadro-sugestao">
+            <p className="quadro-sugestao-texto">
+              → <strong className="quadro-sugestao-nome">{sugestao.funcionario.primeiroNome}</strong>
+              {funcaoSugerida && ` (${funcaoSugerida})`}
+            </p>
+            <button
+              type="button"
+              className="botao botao-principal quadro-sugestao-enviar"
+              aria-label={`Enviar para ${sugestao.funcionario.primeiroNome}`}
+              aria-describedby={`descricao-${o.id}`}
+              disabled={enviandoSugestaoId !== null}
+              onClick={(evento) => {
+                evento.stopPropagation()
+                void enviarParaSugerido(o, sugestao.funcionario)
+              }}
+            >
+              {enviandoSugestaoId === o.id ? 'Enviando…' : 'Enviar'}
+            </button>
+          </div>
+        )}
+        {sugestao?.tipo === 'sem_sugestao' && (
+          <div className="quadro-sugestao">
+            <p className="quadro-sugestao-texto">Sem sugestão de funcionário</p>
+          </div>
+        )}
+        {o.status === 'novo' && erroEnvio?.id === o.id && (
+          <p role="alert" className="campo-erro">
+            {erroEnvio.mensagem}
+          </p>
         )}
         {erroStatus?.id === o.id && (
           <p role="alert" className="campo-erro">
@@ -548,6 +746,11 @@ export function OcorrenciasDoGestor() {
               Não foi possível carregar os responsáveis das tarefas delegadas.
             </p>
           )}
+          {erroSugestoes && (
+            <p role="alert" className="aviso aviso-erro quadro-resumo">
+              Não foi possível carregar as sugestões de funcionário.
+            </p>
+          )}
           {/* Abas de contagem: só aparecem no celular, onde cabe uma coluna por vez */}
           <div className="opcoes quadro-abas" role="group" aria-label="Coluna do quadro">
             {COLUNAS.map((s) => (
@@ -586,18 +789,56 @@ export function OcorrenciasDoGestor() {
         </>
       )}
 
+      {ocorrenciaId !== null && (
+        <JanelaOcorrencia
+          key={ocorrenciaId}
+          ocorrencia={aberta}
+          carregando={carregando}
+          erro={erro}
+          status={aberta && ROTULO_STATUS[aberta.status]}
+          motivoIA={aberta ? motivosIA[aberta.id] : null}
+          conclusao={aberta && delegacoes[aberta.id]?.concluida}
+          autorConclusao={conclusao?.profiles?.nome}
+          aoFechar={() => definirParametros(parametrosDaOcorrencia(null), { replace: true })}
+        />
+      )}
+
       {delegando && (
         <DelegarOcorrencia
           ocorrencia={delegando}
           trocando={delegando.status === 'delegado'}
           responsavelAtualId={delegacoes[delegando.id]?.ativa?.funcionarioId}
+          sugestao={sugestoes[delegando.id]}
+          jaSouResponsavel={
+            delegando.status === 'em_andamento' &&
+            responsaveisGestor[delegando.id]?.gestorId === meuId
+          }
           aoDelegar={(id) => {
             setItens((atuais) =>
               atuais.map((o) => (o.id === id ? { ...o, status: 'delegado' } : o)),
             )
+            setErroEnvio((atual) => (atual?.id === id ? null : atual))
+            setVersaoDelegacoes((v) => v + 1)
+          }}
+          aoAssumir={(id) => {
+            setItens((atuais) =>
+              atuais.map((o) =>
+                o.id === id ? { ...o, status: 'em_andamento', concluido_em: null } : o,
+              ),
+            )
+            setErroEnvio((atual) => (atual?.id === id ? null : atual))
             setVersaoDelegacoes((v) => v + 1)
           }}
           aoFechar={() => setDelegando(null)}
+        />
+      )}
+
+      {delegacaoEnviada && (
+        <DelegarOcorrencia
+          ocorrencia={delegacaoEnviada.ocorrencia}
+          delegadoInicial={delegacaoEnviada.delegado}
+          aoDelegar={() => {}}
+          aoFechar={() => setDelegacaoEnviada(null)}
         />
       )}
     </section>
