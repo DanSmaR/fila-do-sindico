@@ -1,0 +1,182 @@
+import { Building2, Clock, MapPin, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import type { Urgencia } from '../lib/prioridade'
+import { dataCompleta, tempoRelativo } from '../lib/tempo'
+import { tituloDaOcorrencia } from '../lib/tituloDaOcorrencia'
+import { EtiquetaPrioridade } from './PrioridadeNoCard'
+import { AtividadeOcorrencia } from './AtividadeOcorrencia'
+import './DelegarOcorrencia.css'
+import './JanelaOcorrencia.css'
+
+type Relato = {
+  id: string
+  titulo_curto?: string | null
+  descricao: string
+  local: string | null
+  registrado_por_nome: string | null
+  condominio_nome: string | null
+  created_at: string
+  status: string
+  urgencia_atual: Urgencia | null
+}
+
+const ORIGENS: Record<string, string> = {
+  aplicativo: 'aplicativo',
+  whatsapp: 'WhatsApp',
+  telefone: 'telefone',
+  presencial: 'atendimento presencial',
+  vistoria: 'vistoria',
+}
+
+export function JanelaOcorrencia({
+  ocorrencia,
+  carregando,
+  erro,
+  status,
+  motivoIA,
+  conclusao,
+  autorConclusao,
+  aoFechar,
+}: Readonly<{
+  ocorrencia?: Relato
+  carregando: boolean
+  erro: string | null
+  status?: string
+  motivoIA?: string | null
+  conclusao?: { nome: string; comentario: string | null }
+  autorConclusao?: string
+  aoFechar: () => void
+}>) {
+  const janela = useRef<HTMLDialogElement>(null)
+  const conteudo = useRef<HTMLDivElement>(null)
+  const fundoPressionado = useRef(false)
+  const [dadosRelato, setDadosRelato] = useState<{
+    origem: string
+    relator: { nome: string } | null
+  } | null>(null)
+  const id = ocorrencia?.id
+
+  useLayoutEffect(() => {
+    const dialogo = janela.current
+    const focoAnterior = document.activeElement
+    dialogo?.showModal()
+    conteudo.current?.focus({ preventScroll: true })
+    return () => {
+      dialogo?.close()
+      if (focoAnterior instanceof HTMLElement && focoAnterior.isConnected) {
+        focoAnterior.focus({ preventScroll: true })
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!id) return
+    const consulta = new AbortController()
+    supabase
+      .from('ocorrencias')
+      .select('origem, relator:profiles!ocorrencias_relatado_por_fkey(nome)')
+      .eq('id', id)
+      .abortSignal(consulta.signal)
+      .maybeSingle<NonNullable<typeof dadosRelato>>()
+      .then(({ data, error }) => {
+        if (consulta.signal.aborted) return
+        if (error) console.error('Erro ao carregar quem relatou a ocorrência', error)
+        setDadosRelato(data)
+      })
+    return () => consulta.abort()
+  }, [id])
+
+  const relator = dadosRelato?.relator?.nome ?? ocorrencia?.registrado_por_nome
+  const origem = dadosRelato && ORIGENS[dadosRelato.origem]
+  const prioridade = ocorrencia && (ocorrencia.urgencia_atual || ocorrencia.status !== 'concluido') && (
+    <div className="detalhes-prioridade">
+      <EtiquetaPrioridade urgencia={ocorrencia.urgencia_atual} />
+      {motivoIA && <p>{motivoIA}</p>}
+    </div>
+  )
+
+  return (
+    <dialog
+      ref={janela}
+      className="janela janela-detalhes"
+      aria-labelledby={ocorrencia ? 'titulo-janela-ocorrencia' : 'contexto-janela-ocorrencia'}
+      onCancel={(evento) => {
+        evento.preventDefault()
+        aoFechar()
+      }}
+      onPointerDown={(evento) => {
+        fundoPressionado.current = evento.target === evento.currentTarget
+      }}
+      onClick={(evento) => {
+        if (fundoPressionado.current && evento.target === evento.currentTarget) aoFechar()
+        fundoPressionado.current = false
+      }}
+    >
+      <div className="detalhes-ocorrencia" tabIndex={-1} ref={conteudo}>
+        <header className="detalhes-cabecalho">
+          <p id="contexto-janela-ocorrencia">
+            <Building2 size={16} aria-hidden />
+            {ocorrencia?.condominio_nome ?? 'Ocorrência'}
+          </p>
+          <button type="button" className="botao detalhes-fechar" aria-label="Fechar ocorrência" onClick={aoFechar}>
+            <X size={20} aria-hidden />
+          </button>
+        </header>
+        {carregando && <p role="status" className="estado-vazio detalhes-aviso">Carregando ocorrência…</p>}
+        {erro && <p role="alert" className="aviso aviso-erro detalhes-aviso">{erro}</p>}
+        {!carregando && !erro && !ocorrencia && (
+          <p className="estado-vazio detalhes-aviso">Ocorrência indisponível.</p>
+        )}
+        {ocorrencia && (
+          <div className="detalhes-colunas">
+            <div className="detalhes-conteudo">
+              {prioridade && <div className="detalhes-prioridade-celular">{prioridade}</div>}
+              <h2 id="titulo-janela-ocorrencia">{tituloDaOcorrencia(ocorrencia)}</h2>
+              <ul className="detalhes-metadados">
+                <li><MapPin size={16} aria-hidden /> {ocorrencia.local ?? 'Local não informado'}</li>
+                <li>
+                  <Clock size={16} aria-hidden />
+                  <time dateTime={ocorrencia.created_at} title={dataCompleta(ocorrencia.created_at)}>
+                    {tempoRelativo(ocorrencia.created_at)}
+                  </time>
+                </li>
+              </ul>
+              <section className="detalhes-secao" aria-labelledby="titulo-relato">
+                <h3 id="titulo-relato">Relatos</h3>
+                <div className="detalhes-texto">
+                  <p className="detalhes-relator">
+                    <strong>{relator ?? 'Pessoa não identificada'}</strong>
+                    {origem && <span> · via {origem}</span>}
+                  </p>
+                  <p>{ocorrencia.descricao}</p>
+                </div>
+              </section>
+              {ocorrencia.status === 'concluido' && (
+                <section className="detalhes-secao" aria-labelledby="titulo-conclusao">
+                  <h3 id="titulo-conclusao">O que foi feito</h3>
+                  <div className="detalhes-texto">
+                    <p className="detalhes-autor">Conclusão por {conclusao?.nome ?? autorConclusao ?? 'pessoa não identificada'}.</p>
+                    <p>{conclusao?.comentario ?? 'Sem comentário.'}</p>
+                  </div>
+                </section>
+              )}
+              <AtividadeOcorrencia key={ocorrencia.id} ocorrenciaId={ocorrencia.id} />
+            </div>
+            <aside className="detalhes-resumo" aria-labelledby="titulo-resumo-ocorrencia">
+              <h3 id="titulo-resumo-ocorrencia">Detalhes</h3>
+              <dl>
+                <dt>Status</dt>
+                <dd>{status}</dd>
+                {prioridade && <>
+                  <dt className="detalhes-prioridade-desktop">Prioridade</dt>
+                  <dd className="detalhes-prioridade-desktop">{prioridade}</dd>
+                </>}
+              </dl>
+            </aside>
+          </div>
+        )}
+      </div>
+    </dialog>
+  )
+}
