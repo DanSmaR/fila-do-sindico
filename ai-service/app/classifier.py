@@ -5,8 +5,9 @@
    Sem LLM_API_KEY, com erro ou demora, as regras provisórias abaixo decidem.
 3. Equipamento de incêndio na descrição: urgência normal ou baixa sobe para "alta" (SQUAD1-88).
    Com a trava ativa, a urgência vira "urgente" e a origem ganha "+trava".
-4. System 2: a Gemini explica a urgência final em uma frase (app/justificativa.py), só quando
-   o Decision 1 respondeu. Sem ele, com erro ou demora, fica o motivo padrão.
+4. System 2: a Gemini explica a urgência final em uma frase e escreve o título curto
+   (app/justificativa.py), só quando o Decision 1 respondeu. Sem ele, com erro ou demora, fica o
+   motivo padrão e o título pelas primeiras palavras do relato (app/titulo.py).
 """
 
 import logging
@@ -15,7 +16,7 @@ from collections.abc import Callable
 from app.config import settings
 from app.contrato import ROTULOS_URGENCIA
 from app.decisao import Decisao, decidir
-from app.justificativa import descrever_erro
+from app.justificativa import TextosDaIA, descrever_erro
 from app.justificativa import justificar as justificar_com_gemini
 from app.schemas import (
     Categoria,
@@ -25,6 +26,7 @@ from app.schemas import (
     ResultadoClassificacao,
     Urgencia,
 )
+from app.titulo import titulo_final
 from app.trava import (
     aplicar_trava,
     equipamento_de_incendio,
@@ -38,8 +40,9 @@ logger = logging.getLogger(__name__)
 MODELO_REGRAS = "regras-provisorias"
 
 Decisor = Callable[[str, str | None], Decisao]
-# (descricao, local, urgencia) -> frase do motivo. Interface do System 2 (SQUAD1-85).
-Justificador = Callable[[str, str | None, Urgencia], str]
+# (descricao, local, urgencia) -> frase do motivo e título curto. Interface do System 2
+# (SQUAD1-85 e SQUAD1-113).
+Justificador = Callable[[str, str | None, Urgencia], TextosDaIA]
 
 # Reserva: regras por palavra-chave, usadas quando o Decision 1 não responde. Vão até "alta":
 # quem marca "urgente" é a trava (app/trava.py), que olha só a descrição.
@@ -139,14 +142,18 @@ def classificar(
         origem = "ia+trava" if origem == "ia" else "regra+trava"
 
     justificativa = ""
+    titulo_da_ia: str | None = None
     # Só com o Decision 1 respondendo: se ele falhou, a Gemini provavelmente está fora, e a
     # frase da regra ou da trava já diz o que decidiu.
     if decisao is not None:
         try:
-            justificativa = justificar(ocorrencia.descricao, ocorrencia.local, urgencia).strip()
+            textos = justificar(ocorrencia.descricao, ocorrencia.local, urgencia)
+            justificativa = textos.frase.strip()
+            titulo_da_ia = textos.titulo
         except Exception as erro:
             logger.warning(
-                "Justificativa falhou (%s, modelo %s): usando o motivo padrão.",
+                "Justificativa falhou (%s, modelo %s): usando o motivo padrão e o título pelas "
+                "primeiras palavras.",
                 descrever_erro(erro),
                 settings.llm_modelo_justificativa,
             )
@@ -173,4 +180,5 @@ def classificar(
         origem=origem,
         modelo_versao=modelo_versao,
         confianca=confianca,
+        titulo=titulo_final(titulo_da_ia, ocorrencia.descricao),
     )
