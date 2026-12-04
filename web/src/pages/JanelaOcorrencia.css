@@ -124,6 +124,53 @@
   margin: 0;
 }
 
+.detalhes-casos {
+  display: grid;
+  gap: var(--espaco-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.detalhes-caso {
+  display: grid;
+  gap: var(--espaco-1);
+  min-height: var(--altura-controle);
+  padding: var(--espaco-3) var(--espaco-4);
+  border: var(--borda);
+  border-radius: var(--raio);
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+  font-size: var(--texto-sm);
+  text-decoration: none;
+}
+
+.detalhes-caso strong {
+  font-weight: var(--peso-forte);
+}
+
+.detalhes-caso-cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--espaco-1) var(--espaco-3);
+}
+
+.detalhes-caso:hover,
+.detalhes-caso:focus-visible {
+  border-color: var(--cor-acao);
+}
+
+.detalhes-caso-condominio,
+.detalhes-caso-comentario {
+  color: var(--cor-texto-secundario);
+}
+
+.detalhes-caso-comentario {
+  white-space: pre-wrap;
+}
+
 .detalhes-autor {
   font-weight: var(--peso-forte);
 }

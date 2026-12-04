@@ -809,6 +809,7 @@ export function OcorrenciasDoGestor() {
           aoDelegar={() => aberta && setDelegando({ ocorrencia: aberta, trocando: aberta.status !== 'novo' })}
           conclusao={aberta && delegacoes[aberta.id]?.concluida}
           autorConclusao={conclusao?.profiles?.nome}
+          parametrosDaOcorrencia={parametrosDaOcorrencia}
           aoFechar={() => definirParametros(parametrosDaOcorrencia(null), { replace: true })}
         />
       )}
