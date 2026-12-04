@@ -1,0 +1,25 @@
+name: CI Supabase
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/supabase.yml'
+  push:
+    branches: [develop, stage, prod]
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/supabase.yml'
+
+jobs:
+  supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+      - name: Subir o banco local e aplicar as migrações
+        run: supabase db start
+      - name: Rodar os testes do banco
+        run: supabase test db
