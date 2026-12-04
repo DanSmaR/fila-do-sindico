@@ -103,7 +103,9 @@ export function JanelaOcorrencia({
     return () => consulta.abort()
   }, [id])
 
-  const relator = dadosRelato?.relator?.nome ?? ocorrencia?.registrado_por_nome
+  const relator = dadosRelato?.origem === 'aplicativo'
+    ? ocorrencia?.registrado_por_nome
+    : dadosRelato?.relator?.nome
   const origem = dadosRelato && ORIGENS[dadosRelato.origem]
   const prioridade = ocorrencia && (ocorrencia.urgencia_atual || ocorrencia.status !== 'concluido') && (
     <div className="detalhes-prioridade">
@@ -176,10 +178,12 @@ export function JanelaOcorrencia({
                 <section className="detalhes-secao" aria-labelledby="titulo-relato">
                   <h3 id="titulo-relato">Relatos</h3>
                   <div className="detalhes-texto">
-                    <p className="detalhes-relator">
-                      <strong>{relator ?? 'Pessoa não identificada'}</strong>
-                      {origem && <span> · via {origem}</span>}
-                    </p>
+                    {(relator || origem) && (
+                      <p className="detalhes-relator">
+                        {relator && <strong>{relator}</strong>}
+                        {origem && <span>{relator && ' · '}via {origem}</span>}
+                      </p>
+                    )}
                     <p>{ocorrencia.descricao}</p>
                   </div>
                 </section>
