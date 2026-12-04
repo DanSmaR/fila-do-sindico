@@ -187,6 +187,46 @@
   font-weight: var(--peso-forte);
 }
 
+.detalhes-cabecalho-relato {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--espaco-2);
+}
+
+.detalhes-etiqueta-principal {
+  flex: none;
+  padding-inline: var(--espaco-2);
+  border-radius: var(--raio);
+  background: var(--cor-sucesso-fundo);
+  color: var(--cor-sucesso);
+  font-size: var(--texto-xs);
+  font-weight: var(--peso-forte);
+}
+
+.detalhes-relatos {
+  display: grid;
+  gap: var(--espaco-2);
+  margin: var(--espaco-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.detalhes-relatos li:has(.detalhes-tirar-relato) {
+  padding-bottom: var(--espaco-2);
+}
+
+.botao.detalhes-tirar-relato {
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cor-erro);
+}
+
+.botao.detalhes-tirar-relato:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
 .detalhes-texto .detalhes-autor {
   margin-bottom: var(--espaco-1);
 }
