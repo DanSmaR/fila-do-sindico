@@ -1,5 +1,6 @@
 import { Building2, CircleCheck, Clock, MapPin, Repeat, Send, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import type { Urgencia } from '../lib/prioridade'
 import { dataCompleta, tempoRelativo } from '../lib/tempo'
@@ -19,6 +20,14 @@ type Relato = {
   created_at: string
   status: 'novo' | 'em_andamento' | 'delegado' | 'concluido'
   urgencia_atual: Urgencia | null
+}
+
+type CasoParecido = {
+  ocorrencia_id: string
+  titulo_curto: string | null
+  descricao: string
+  condominio_nome: string
+  comentario_conclusao: string | null
 }
 
 const ORIGENS: Record<string, string> = {
@@ -45,6 +54,7 @@ export function JanelaOcorrencia({
   aoDelegar,
   conclusao,
   autorConclusao,
+  parametrosDaOcorrencia,
   aoFechar,
 }: Readonly<{
   ocorrencia?: Relato
@@ -62,6 +72,7 @@ export function JanelaOcorrencia({
   aoDelegar: () => void
   conclusao?: { nome: string; comentario: string | null }
   autorConclusao?: string
+  parametrosDaOcorrencia: (id: string) => URLSearchParams
   aoFechar: () => void
 }>) {
   const janela = useRef<HTMLDialogElement>(null)
@@ -72,6 +83,26 @@ export function JanelaOcorrencia({
     relator: { nome: string } | null
   } | null>(null)
   const id = ocorrencia?.id
+  const [casosParecidos, setCasosParecidos] = useState<CasoParecido[]>([])
+  const [erroCasosParecidos, setErroCasosParecidos] = useState(false)
+
+  useEffect(() => {
+    if (!id) return
+    const consulta = new AbortController()
+    supabase
+      .rpc('buscar_casos_parecidos', { p_ocorrencia_id: id })
+      .abortSignal(consulta.signal)
+      .then(({ data, error }) => {
+        if (consulta.signal.aborted) return
+        if (error) {
+          console.error('Erro ao buscar casos parecidos', error)
+          setErroCasosParecidos(true)
+          return
+        }
+        setCasosParecidos(data ?? [])
+      })
+    return () => consulta.abort()
+  }, [id])
 
   useLayoutEffect(() => {
     const dialogo = janela.current
@@ -190,6 +221,32 @@ export function JanelaOcorrencia({
                       <p className="detalhes-autor">Conclusão por {conclusao?.nome ?? autorConclusao ?? 'pessoa não identificada'}.</p>
                       <p>{conclusao?.comentario ?? 'Sem comentário.'}</p>
                     </div>
+                  </section>
+                )}
+                {erroCasosParecidos && (
+                  <p role="alert" className="aviso aviso-erro detalhes-secao">
+                    Não foi possível carregar os casos parecidos.
+                  </p>
+                )}
+                {casosParecidos.length > 0 && (
+                  <section className="detalhes-secao" aria-labelledby="titulo-casos-parecidos">
+                    <h3 id="titulo-casos-parecidos">Casos parecidos já resolvidos</h3>
+                    <ul className="detalhes-casos">
+                      {casosParecidos.map((caso) => (
+                        <li key={caso.ocorrencia_id}>
+                          <Link
+                            className="detalhes-caso"
+                            to={{ search: parametrosDaOcorrencia(caso.ocorrencia_id).toString() }}
+                          >
+                            <span className="detalhes-caso-cabecalho">
+                              <strong>{tituloDaOcorrencia(caso)}</strong>
+                              <span className="detalhes-caso-condominio">{caso.condominio_nome}</span>
+                            </span>
+                            <span className="detalhes-caso-comentario">{caso.comentario_conclusao || 'Sem comentário.'}</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
                   </section>
                 )}
                 <AtividadeOcorrencia ocorrenciaId={ocorrencia.id} versao={versaoAtividade} />
