@@ -505,3 +505,13 @@ begin
   end if;
 end
 $casos$;
+
+-- Alertas fictícios para conferir o isolamento entre os gestores sem acionar o WhatsApp.
+insert into public.alertas_urgentes (ocorrencia_id, condominio_id, situacao, detalhe, finalizado_em)
+select id, condominio_id, 'simulado', 'Alerta de demonstração.', now()
+from public.ocorrencias
+where id = '00000000-0000-0000-0000-00000000e101'
+   or (condominio_id = '00000000-0000-0000-0000-00000000c002'
+     and registrado_por = '00000000-0000-0000-0000-00000000a003'
+     and local = 'Portão principal')
+on conflict (ocorrencia_id) do nothing;

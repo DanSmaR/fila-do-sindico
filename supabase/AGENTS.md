@@ -42,6 +42,7 @@ Não liste migrações aqui: toda PR com migração mexeria no mesmo parágrafo.
 
 | Tabela | Para quê |
 | --- | --- |
+| `alertas_urgentes` | Um pedido por ocorrência, com `situacao` (`pendente`, `enviando`, `enviado`, `simulado` ou `falha`), quantidade de mensagens, detalhe e horários |
 | `profiles` | Perfil 1:1 com `auth.users`. `role` (`admin`, `gestor`, `morador`), `nome` e `celular` (`55` + DDD + 9 dígitos, opcional apenas em contas legadas). O usuário não altera `celular` nem `role` direto pela API |
 | `administradores_plataforma` | Contas de admin, uma por pessoa do time |
 | `solicitacoes_condominio` | Pedido do gestor para cadastrar um condomínio, analisado pelo admin. Não usado na Sprint 1 (o gestor cadastra direto) |
@@ -88,6 +89,7 @@ aponta para o morador que relatou ao gestor.
 - `ocorrencias` é liberada por coluna para `authenticated`: coluna nova que o front precise ler
   entra na migração com `grant select (coluna) on public.ocorrencias to authenticated`.
 - `comentarios_ocorrencia` só é lida pelo gestor ativo do condomínio (morador, visitante e admin não leem) e só é escrita por `adicionar_comentario_ocorrencia`.
+- `alertas_urgentes` só é lida pelo gestor ativo do condomínio e só é gravada pelo gatilho da ocorrência e pelas RPCs da `service_role`.
 - `funcionarios` só é lida pelo gestor ativo do condomínio (morador, visitante e admin não leem) e
   só é escrita por `cadastrar_funcionario` e `desativar_funcionario`. Desativado continua na lista
   (`ativo = false`) e some da delegação; desativar não mexe em tarefas já delegadas. Edição e
