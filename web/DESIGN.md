@@ -1,4 +1,4 @@
-# Guia de design — Fila do Síndico
+# Guia de design — Sindicondo
 
 Baseado na direção visual do protótipo (documento da Júlia) e nas telas em
 `docs/prototipo/`. Toda tela nova segue este guia.
@@ -76,7 +76,7 @@ fundo do cartão inteiro.
 
 | Componente | Classes | Notas |
 | --- | --- | --- |
-| Topo do app | `.topo`, `.topo-marca`, `.topo-marca-icone` | Ícone `Building2` em fundo verde-claro + "Fila do Síndico" |
+| Topo do app | `.topo`, `.topo-marca`, `.topo-marca-icone` | Ícone `Building2` em fundo verde-claro + "Sindicondo" |
 | Navegação do topo | `<nav class="topo-nav">` + `.botao` (`NavLink`) | Página atual (`aria-current`) com borda e texto azul-petróleo |
 | Página larga (quadro) | `.pagina` | Até 1520 px |
 | Página de formulário | `.pagina-estreita` | Até 576 px, centralizada |

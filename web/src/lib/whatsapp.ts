@@ -42,7 +42,7 @@ export function mensagemDaTarefa({
   const partes = [`Olá ${nomeFuncionario}, você recebeu uma nova tarefa${onde}.`]
   if (local?.trim()) partes.push(`Local: ${local.trim().replace(/[.!?]+$/, '')}.`)
   partes.push(`Problema: ${resumir(descricao)}`)
-  partes.push(`Acesse o link para concluir: ${link}`)
+  partes.push(`Acesse o Sindicondo para concluir: ${link}`)
   return partes.join(' ')
 }
 
