@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     # código porque precisa ser igual ao da coluna da SQUAD1-108.
     llm_modelo_embedding: str = "gemini-embedding-001"
     llm_timeout_embedding_segundos: float = 10.0
+    # Token do Twilio (compartilhado com S3.3 / SQUAD1-107). Valida o cabeçalho
+    # X-Twilio-Signature em POST /whatsapp; vazio, a rota recusa toda chamada.
+    twilio_auth_token: str = ""
 
 
 settings = Settings()
