@@ -3,11 +3,13 @@
 Só o que o webhook, o "classificar pendentes" e o alerta precisam: ler e listar as ocorrências,
 gravar a classificação pela função gravar_classificacao (migração
 20261124035604_classificacao_ia.sql), a sugestão de funcionário pelas funções dados_da_sugestao
-e gravar_sugestao_funcionario, e ler e registrar o alerta de urgente (SQUAD1-115 e 106).
+e gravar_sugestao_funcionario, o embedding pelas funções dados_do_embedding,
+gravar_embedding_ocorrencia e ocorrencias_sem_embedding (SQUAD1-116 e SQUAD1-108), e ler e
+registrar o alerta de urgente (SQUAD1-115 e 106).
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import httpx
@@ -16,6 +18,8 @@ from app.config import settings
 from app.schemas import Classificacao
 
 TEMPO_LIMITE_SEGUNDOS = 10.0
+# O aviso do gatilho espera até 90 s: antes de 2 minutos, a ocorrência ainda pode estar a caminho.
+IDADE_MINIMA_PENDENTE = timedelta(minutes=2)
 
 
 # Os testes trocam por um httpx.MockTransport; em produção fica None (rede de verdade).
@@ -141,20 +145,76 @@ def gravar_sugestao(ocorrencia_id: UUID, funcionario_id: UUID | None, motivo: st
 def listar_pendentes(limite: int) -> list[UUID]:
     """Ocorrências sem prioridade, das mais antigas para as mais novas.
 
-    urgencia_atual nula já pula as que o gestor classificou à mão (SQUAD1-80).
+    urgencia_atual nula já pula as que o gestor classificou à mão (SQUAD1-80). As de menos de 2
+    minutos ficam de fora: o webhook ainda pode estar classificando, e pegá-las agora
+    classificaria a mesma ocorrência duas vezes (mesma regra de classificar_pendentes no banco).
     """
+    limite_de_idade = datetime.now(UTC) - IDADE_MINIMA_PENDENTE
     with _cliente() as cliente:
         resposta = cliente.get(
             "/ocorrencias",
             params={
                 "select": "id",
                 "urgencia_atual": "is.null",
+                "created_at": f"lt.{limite_de_idade.isoformat()}",
                 "order": "created_at.asc",
                 "limit": limite,
             },
         )
         resposta.raise_for_status()
         return [UUID(linha["id"]) for linha in resposta.json()]
+
+
+@dataclass(frozen=True)
+class DadosDoEmbedding:
+    status: str
+    descricao: str
+    local: str | None
+    # Comentário da última delegação concluída; nulo se não houve.
+    comentario: str | None
+
+
+def buscar_dados_do_embedding(ocorrencia_id: UUID) -> DadosDoEmbedding | None:
+    """Texto da ocorrência pela função dados_do_embedding (SQUAD1-116)."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/dados_do_embedding", json={"p_ocorrencia_id": str(ocorrencia_id)}
+        )
+        resposta.raise_for_status()
+        dados = resposta.json()
+    if not dados:
+        return None
+    return DadosDoEmbedding(
+        status=dados["status"],
+        descricao=dados["descricao"],
+        local=dados["local"],
+        comentario=dados["comentario"],
+    )
+
+
+def gravar_embedding(
+    ocorrencia_id: UUID, vetor: list[float], modelo: str, com_conclusao: bool
+) -> None:
+    """Grava pela função gravar_embedding_ocorrencia (SQUAD1-108). Repetir substitui."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/gravar_embedding_ocorrencia",
+            json={
+                "p_ocorrencia_id": str(ocorrencia_id),
+                "p_embedding": vetor,
+                "p_modelo": modelo,
+                "p_com_conclusao": com_conclusao,
+            },
+        )
+        resposta.raise_for_status()
+
+
+def listar_sem_embedding(limite: int) -> list[UUID]:
+    """Ocorrências sem embedding ou concluídas com o embedding sem a conclusão (SQUAD1-108)."""
+    with _cliente() as cliente:
+        resposta = cliente.post("/rpc/ocorrencias_sem_embedding", json={"p_limite": limite})
+        resposta.raise_for_status()
+        return [UUID(valor) for valor in resposta.json()]
 
 
 @dataclass(frozen=True)

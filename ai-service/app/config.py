@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     # novas (404), e os Flash 3.x sem "lite" passaram de 8 s nos testes de 26/11 (SQUAD1-93).
     llm_modelo_justificativa: str = "gemini-3.5-flash-lite"
     llm_timeout_justificativa_segundos: float = 8.0
+    # Modelo do embedding dos casos parecidos (SQUAD1-116). O tamanho do vetor (768) é fixo no
+    # código porque precisa ser igual ao da coluna da SQUAD1-108.
+    llm_modelo_embedding: str = "gemini-embedding-001"
+    llm_timeout_embedding_segundos: float = 10.0
 
     # Alerta de urgente pelo WhatsApp (SQUAD1-115). Falso em local e stage: o alerta só fica
     # registrado como simulado. Só o Render da prod liga, para não gastar a cota do sandbox.

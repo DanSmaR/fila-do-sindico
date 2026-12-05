@@ -64,6 +64,7 @@ Detalhes, regras de acesso e funções em `supabase/AGENTS.md`.
   `em_andamento`, `delegado` (só pela delegação, US 3), `concluido`), `origem` (`aplicativo` para a do morador; `whatsapp`, `telefone`,
   `presencial` ou `vistoria` para a do gestor), `relatado_por` (opcional), e `urgencia_atual`, `categoria_atual` (preenchidas pela IA a
   partir da Sprint 2, com o histórico em `classificacoes_ia`)
+- `ocorrencias_agrupadas`: relatos do mesmo problema juntados a uma ocorrência principal; os relatos seguem o status da principal e saem da fila do gestor (`eventos_grupo` guarda quem juntou e quem tirou)
 - `funcionarios`: contatos dos funcionários de cada condomínio, sem conta (`nome`, `celular`,
   `funcao`, `ativo`), cadastrados pelo gestor para a delegação; não usam `vinculos`
 - `delegacoes`: ocorrência delegada a um funcionário pelo link do WhatsApp (US 3): `situacao`
@@ -71,6 +72,7 @@ Detalhes, regras de acesso e funções em `supabase/AGENTS.md`.
   escrita só por funções
 - `sugestoes_funcionario`, `decisoes_responsavel` e `responsaveis_gestor`: quem a IA sugere para resolver, o que o síndico decidiu e o síndico responsável ("Eu cuido").
   Só o gestor lê
+- `alertas_urgentes`: um pedido de alerta por ocorrência urgente, visível ao gestor ativo do condomínio, com reserva e registro pela `service_role`.
 - `comentarios_ocorrencia`: comentários internos do síndico nas ocorrências, visíveis só ao
   gestor ativo do condomínio e gravados só por função
 - `embeddings_ocorrencia`: vetor de 768 dimensões de cada ocorrência (`pgvector`) para busca de

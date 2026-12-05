@@ -109,6 +109,23 @@ classificação, Vault sem configuração). Ao abrir o painel, o front chama a f
 3. Em segundo plano: lista até **20** ocorrências com `urgencia_atual` vazia, das mais antigas
    para as mais novas (as que o gestor classificou à mão já ficam de fora), e passa cada uma
    pelo mesmo caminho do webhook. Se uma rodada já está em andamento, a nova não começa.
+4. Depois, com `LLM_API_KEY`, gera até **20** embeddings que faltam (veja "Embedding").
+
+### Embedding
+
+Para os casos parecidos (SQUAD1-116, história SQUAD1-98).
+Regras em `docs/decisoes/2026-12-02-squad1-116-embeddings.md`.
+
+- **Ao registrar:** depois de gravar a classificação, o webhook gera o embedding de "Local" e "Problema" (o relato).
+  Nada de quem relatou.
+- **Ao concluir:** o gatilho `embedding_ao_concluir` chama `POST /embedding` com `{id}` (mesmo segredo, **202**).
+  O embedding é gerado de novo, agora com "O que foi feito" (o comentário da delegação concluída, sem e-mail, CPF, telefone e número de unidade).
+  O gatilho avisa no máximo uma vez a cada 10 minutos por ocorrência.
+- **Falha:** fica no log, com o código HTTP quando vem do banco, e a ocorrência segue normal.
+  O "classificar pendentes" gera depois o que faltou, inclusive os casos da demo, que já nascem concluídos: o banco passa a chamá-lo também quando falta embedding.
+- Modelo `gemini-embedding-001` (`LLM_MODELO_EMBEDDING`), 768 dimensões, vetor normalizado.
+  Sem `LLM_API_KEY`, nada é gerado.
+- Lê o texto por `dados_do_embedding` e grava por `gravar_embedding_ocorrencia`; a tabela, a gravação e a busca são da SQUAD1-108.
 
 ## Classificação
 
@@ -150,6 +167,8 @@ com as regras. A chave sai do [Google AI Studio](https://aistudio.google.com) e 
 `.env` ou no painel do Render. Opcionais: `LLM_MODELO_DECISAO` (padrão `gemini-decision-1`),
 `LLM_TIMEOUT_SEGUNDOS` (padrão `3`), `LLM_MODELO_JUSTIFICATIVA` (padrão `gemini-3.5-flash-lite`) e
 `LLM_TIMEOUT_JUSTIFICATIVA_SEGUNDOS` (padrão `8`).
+Para o embedding (SQUAD1-116), também opcionais: `LLM_MODELO_EMBEDDING` (padrão `gemini-embedding-001`) e `LLM_TIMEOUT_EMBEDDING_SEGUNDOS` (padrão `10`).
+Sem a chave, também não há embedding.
 
 Nenhum teste chama a Gemini: o `tests/conftest.py` esvazia a chave e liga
 `ALLOW_MODEL_REQUESTS = False` do Pydantic AI. Os testes do Decision 1 usam um cliente dublê, e
@@ -207,13 +226,14 @@ order by s.created_at desc;
 
 - `app/alerta.py`: `POST /alerta`, o alerta de urgente pelo WhatsApp (veja "Alerta de urgente")
 - `app/main.py`: rotas (`GET /health` e `POST /classificar`, este com o mesmo segredo do webhook)
-- `app/webhook.py`: `POST /webhook`, o aviso do banco
-- `app/pendentes.py`: `POST /classificar-pendentes`, a rede de segurança do webhook
+- `app/webhook.py`: `POST /webhook`, o aviso do banco, e `POST /embedding`, o aviso da conclusão
+- `app/pendentes.py`: `POST /classificar-pendentes`, a rede de segurança do webhook e dos embeddings
 - `app/banco.py`: leitura e listagem das ocorrências e gravação da classificação pela API do Supabase
 - `app/contrato.py`: urgências e categorias, com a descrição de cada uma (fonte única)
 - `app/schemas.py`: contratos de entrada e saída (urgência, categoria, justificativa, origem)
 - `app/classifier.py`: orquestração da classificação e as regras de reserva
 - `app/decisao.py`: System 1, a chamada ao Gemini Decision 1
+- `app/embedding.py`: embedding da ocorrência para os casos parecidos (veja "Embedding")
 - `app/justificativa.py`: System 2, a frase da justificativa e o título curto (Pydantic AI + Gemini 3.5 Flash Lite)
 - `app/sugestao.py`: sugestão de funcionário com motivo, logo depois da classificação (veja "Sugestão de funcionário")
 - `app/titulo.py`: título pelas primeiras palavras do relato e a limpeza de dados pessoais do título
