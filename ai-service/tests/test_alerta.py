@@ -170,7 +170,7 @@ def test_mensagem_tem_condominio_titulo_quem_relatou_tempo_e_link():
         "*Urgente · Edifício Jacarandá*\n"
         "Cheiro forte de gás no corredor do 3º andar\n"
         "Relatado por Juliana Costa · há 5 min\n"
-        f"Abrir no Sindicondo: https://sindicondo.teste/ocorrencias/{OCORRENCIA}"
+        f"Abrir no Sindicondo: https://sindicondo.teste/quadro?ocorrencia={OCORRENCIA}"
     )
 
 

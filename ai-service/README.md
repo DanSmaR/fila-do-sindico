@@ -80,7 +80,7 @@ Regras em `docs/decisoes/2026-12-02-squad1-115-alerta-pelo-twilio.md`.
    *Urgente · Edifício Jacarandá*
    Cheiro forte de gás no corredor do 3º andar
    Relatado por Juliana Costa · há 5 min
-   Abrir no Sindicondo: <APP_URL>/ocorrencias/<id>
+   Abrir no Sindicondo: <APP_URL>/quadro?ocorrencia=<id>
    ```
 
    Do morador, só o nome.

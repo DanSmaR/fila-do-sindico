@@ -10,7 +10,7 @@ Data: 02/12/2026
 | Texto: "*Urgente · [condomínio]*", o título curto, "Relatado por [nome] · há [tempo]" e "Abrir no Sindicondo: [link]". Sem quem relatou, "Registrado há [tempo]" | História S3.3, regra 4 e o texto esperado do layout |
 | Sem título curto, o alerta diz "Nova ocorrência urgente". Nunca usa o relato | História S3.3, regra 5: o relato é texto livre do morador e pode ter unidade, telefone ou nome de vizinhos (revisor-pr) |
 | Do morador, só o nome | História S3.3, regra 5 |
-| O link é `APP_URL/ocorrencias/<id>` até a SQUAD1-114 definir o link próprio da janela | A rota ainda não existe: até lá, o link abre o login ou o painel. Trocar é uma linha |
+| O link é `APP_URL/quadro?ocorrencia=<id>`, o link próprio da janela da ocorrência (SQUAD1-114) | Abre a janela no quadro; sem login, o login volta para o link |
 | O celular vai no formato do WhatsApp: +55, DDD e o 9º dígito. Número antigo sem o 9º dígito ganha o 9; o que não é celular fica de fora | História S3.3 e SQUAD1-104, que guarda o celular já com o 9º dígito |
 | Fora da prod (`ALERTA_ENVIAR` falso), o alerta fica registrado como simulado e nada é enviado | História S3.3, regra 8 |
 | Uma mensagem a cada 3 segundos, para todos os alertas, e até 50 por dia. Se as mensagens de um alerta passariam de 50, nenhuma sai e o alerta fica como falha, com o motivo | Limites do Twilio Sandbox (história S3.3). Mandar para só parte dos síndicos esconderia a falha |

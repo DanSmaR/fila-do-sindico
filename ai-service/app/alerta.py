@@ -86,8 +86,8 @@ def ha_quanto(registrado_em: datetime, agora: datetime) -> str:
 
 
 def link_da_ocorrencia(ocorrencia_id: UUID) -> str:
-    # O formato do link próprio é da SQUAD1-114 (janela da ocorrência). Até lá, este.
-    return f"{settings.app_url.rstrip('/')}/ocorrencias/{ocorrencia_id}"
+    # Link próprio da janela da ocorrência no quadro (SQUAD1-114). O login volta para ele.
+    return f"{settings.app_url.rstrip('/')}/quadro?ocorrencia={ocorrencia_id}"
 
 
 # Sem título curto, nada do relato vai no alerta: ele é texto livre do morador.
