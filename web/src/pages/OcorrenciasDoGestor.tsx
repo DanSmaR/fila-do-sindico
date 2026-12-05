@@ -540,6 +540,24 @@ export function OcorrenciasDoGestor() {
     setSalvandoId(null)
   }
 
+  async function tirarDoGrupo(id: string) {
+    const { error } = await supabase.rpc('tirar_do_grupo', { p_ocorrencia_id: id })
+    if (error) {
+      console.error('Erro ao tirar o relato do grupo', error)
+      return 'Não foi possível tirar o relato do grupo. Atualize o quadro e tente de novo.'
+    }
+
+    const { data, error: erroFila } = await buscarOcorrencias()
+    if (erroFila) {
+      console.error('Erro ao atualizar a fila após tirar o relato do grupo', erroFila)
+      setErro('O relato saiu do grupo. Recarregue a página para atualizar o quadro.')
+    } else {
+      setItens(data as Ocorrencia[])
+    }
+    setVersaoAtividade((v) => v + 1)
+    return null
+  }
+
   async function enviarParaSugerido(ocorrencia: Ocorrencia, funcionario: FuncionarioSugerido) {
     if (enviandoSugestaoId !== null) return
     setErroEnvio(null)
@@ -1016,9 +1034,11 @@ export function OcorrenciasDoGestor() {
           versaoAtividade={versaoAtividade}
           aoDefinirPrioridade={(urgencia, motivo) => definirPrioridade(ocorrenciaId, urgencia, motivo)}
           aoConcluir={() => alterarStatus(ocorrenciaId, 'concluido')}
+          aoTirarDoGrupo={tirarDoGrupo}
           aoDelegar={() => aberta && setDelegando({ ocorrencia: aberta, trocando: aberta.status !== 'novo' })}
           conclusao={aberta && delegacoes[aberta.id]?.concluida}
           autorConclusao={conclusao?.profiles?.nome}
+          parametrosDaOcorrencia={parametrosDaOcorrencia}
           aoFechar={() => definirParametros(parametrosDaOcorrencia(null), { replace: true })}
         />
       )}

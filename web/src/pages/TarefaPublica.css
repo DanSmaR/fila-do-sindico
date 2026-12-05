@@ -41,3 +41,34 @@
   margin-bottom: var(--espaco-3);
   color: var(--cor-texto-secundario);
 }
+
+/* Casos parecidos já resolvidos (SQUAD1-118): só o comentário de cada um. */
+.tarefa-casos {
+  margin: 0 0 var(--espaco-6);
+  padding: var(--espaco-4);
+  background: var(--cor-superficie-apagada);
+  border: var(--borda);
+  border-radius: var(--raio);
+}
+
+.tarefa-casos h2 {
+  margin: 0 0 var(--espaco-3);
+  font-size: var(--texto-sm);
+  font-weight: var(--peso-forte);
+  color: var(--cor-texto-secundario);
+}
+
+.tarefa-casos ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tarefa-casos li {
+  font-size: var(--texto-sm);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

@@ -40,6 +40,40 @@ async function buscarEstado(token: string): Promise<Estado> {
   return { tipo: tarefa.situacao }
 }
 
+// Comentários de conclusão dos casos parecidos (SQUAD1-118). Só o texto: a função não devolve
+// link, condomínio, morador nem relato. Se falhar, a seção não aparece e a tarefa segue normal.
+function CasosParecidos({ token }: { token: string }) {
+  const [comentarios, setComentarios] = useState<string[]>([])
+
+  useEffect(() => {
+    let ativo = true
+    supabase.rpc('casos_parecidos_da_tarefa', { p_token: token }).then(({ data, error }) => {
+      if (!ativo) return
+      if (error) {
+        console.error('Erro ao carregar os casos parecidos', error)
+        return
+      }
+      setComentarios((data as { comentario: string }[]).map((linha) => linha.comentario))
+    })
+    return () => {
+      ativo = false
+    }
+  }, [token])
+
+  if (comentarios.length === 0) return null
+
+  return (
+    <section className="tarefa-casos" aria-labelledby="casos-parecidos-titulo">
+      <h2 id="casos-parecidos-titulo">Casos parecidos já resolvidos</h2>
+      <ul>
+        {comentarios.map((comentario, indice) => (
+          <li key={indice}>“{comentario}”</li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 type AvisoProps = { icone: ReactNode; titulo: string; children: ReactNode }
 
 function Aviso({ icone, titulo, children }: AvisoProps) {
@@ -68,10 +102,21 @@ function FormularioTarefa({ token, tarefa, aoMudarEstado }: FormularioProps) {
     setErro(null)
     setEnviando(true)
 
-    const { error } = await supabase.rpc('concluir_tarefa', {
+    // p_compartilhavel: esta página mostra o aviso de que o comentário ajuda casos parecidos, e
+    // só ela marca o comentário como compartilhável (SQUAD1-118).
+    let { error } = await supabase.rpc('concluir_tarefa', {
       p_token: token,
       p_comentario: comentario.trim() || null,
+      p_compartilhavel: true,
     })
+    // Se o front for publicado antes da migração, a versão de três parâmetros ainda não existe:
+    // conclui pela de sempre, sem compartilhar, para a tarefa não travar.
+    if (error?.code === 'PGRST202') {
+      ;({ error } = await supabase.rpc('concluir_tarefa', {
+        p_token: token,
+        p_comentario: comentario.trim() || null,
+      }))
+    }
 
     if (!error) {
       setEnviando(false)
@@ -111,6 +156,8 @@ function FormularioTarefa({ token, tarefa, aoMudarEstado }: FormularioProps) {
         <dd className="tarefa-descricao">{tarefa.descricao}</dd>
       </dl>
 
+      <CasosParecidos token={token} />
+
       <form className="formulario" onSubmit={concluir} noValidate>
         <label className="campo">
           <span className="campo-rotulo">
@@ -124,7 +171,8 @@ function FormularioTarefa({ token, tarefa, aoMudarEstado }: FormularioProps) {
             aria-describedby="comentario-ajuda"
           />
           <span id="comentario-ajuda" className="tarefa-contador">
-            Só o síndico vê o comentário · {comentario.length}/{LIMITE_COMENTARIO}
+            Conte o que você fez, sem nomes, telefones nem senhas. Isso ajuda quem pegar um caso
+            parecido. · {comentario.length}/{LIMITE_COMENTARIO}
           </span>
         </label>
 

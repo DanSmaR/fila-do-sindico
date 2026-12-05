@@ -15,16 +15,15 @@ uv add <pacote>          # nunca pip install
 ## Estrutura
 
 - `app/main.py` — rotas (`GET /health`; `POST /classificar`, com o mesmo `X-Webhook-Secret` do webhook)
-- `app/webhook.py` — `POST /webhook`: aviso do gatilho do banco (segredo, 202, classificação em
-  segundo plano)
-- `app/pendentes.py` — `POST /classificar-pendentes`: rede de segurança do webhook (até 20
-  ocorrências sem prioridade por chamada, em segundo plano)
+- `app/webhook.py` — `POST /webhook`: aviso do gatilho do banco (segredo, 202, classificação e embedding em segundo plano); `POST /embedding`: aviso da conclusão (SQUAD1-116)
+- `app/pendentes.py` — `POST /classificar-pendentes`: rede de segurança do webhook (até 20 ocorrências sem prioridade e até 20 sem embedding por chamada, em segundo plano)
 - `app/banco.py` — API REST do Supabase com a chave secreta (ler a ocorrência, chamar
   `gravar_classificacao`)
 - `app/schemas.py` — contratos Pydantic de entrada e saída
 - `app/contrato.py` — urgências e categorias com as descrições (fonte única do contrato)
 - `app/classifier.py` — orquestração: trava → Decision 1 → regras de reserva → justificativa
 - `app/decisao.py` — System 1: Gemini Decision 1 (Decisions API, `v1beta`)
+- `app/embedding.py` — embedding da ocorrência para os casos parecidos (`gemini-embedding-001`, 768 dimensões), ao registrar e ao concluir (SQUAD1-116)
 - `app/justificativa.py` — System 2: frase da justificativa e título curto, numa chamada só (Pydantic AI + Gemini 3.5 Flash Lite)
 - `app/sugestao.py` — sugestão de funcionário com motivo, depois da classificação: função que serve para a categoria (Gemini pelo sentido, regra por palavra como reserva) e menos tarefas abertas (SQUAD1-119)
 - `app/titulo.py` — título pelas primeiras palavras do relato quando a IA não escreve, e a limpeza de dados pessoais (e-mail, telefone, CPF, unidade) nos dois caminhos (SQUAD1-113)
