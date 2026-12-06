@@ -1,13 +1,4 @@
-import {
-  Clock,
-  Layers,
-  MessageSquareText,
-  Repeat,
-  Send,
-  User,
-  UserCheck,
-  X,
-} from 'lucide-react'
+import { Clock, Layers, User, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
@@ -29,14 +20,10 @@ import { supabase } from '../lib/supabase'
 import { dataCompleta, tempoRelativo } from '../lib/tempo'
 import { tituloDaOcorrencia } from '../lib/tituloDaOcorrencia'
 import { linkDaTarefa, linkDoWhatsApp, mensagemDaTarefa } from '../lib/whatsapp'
+import { ContagemCasosParecidos } from './ContagemCasosParecidos'
 import { DelegarOcorrencia } from './DelegarOcorrencia'
 import { JanelaOcorrencia } from './JanelaOcorrencia'
-import {
-  EtiquetaPrioridade,
-  MotivoPrioridade,
-  SeletorPrioridade,
-  type DecisaoPrioridade,
-} from './PrioridadeNoCard'
+import { EtiquetaPrioridade, type DecisaoPrioridade } from './PrioridadeNoCard'
 import './OcorrenciasDoGestor.css'
 
 // Bloco do painel do gestor: ocorrências de todos os seus condomínios (SQUAD1-29).
@@ -65,12 +52,18 @@ type Delegacao = {
   situacao: 'ativa' | 'concluida'
   comentario: string | null
   concluida_em: string | null
-  funcionarios: { nome: string } | null
+  funcionarios: { nome: string; funcao: string } | null
 }
 
 type InfoDelegacao = {
-  ativa?: { funcionarioId: string; nome: string }
+  ativa?: { funcionarioId: string; nome: string; funcao?: string }
   concluida?: { nome: string; comentario: string | null; concluidaEm: string }
+}
+
+type DadosRelato = {
+  id: string
+  origem: string
+  relator: { nome: string } | null
 }
 
 type Conclusao = {
@@ -82,7 +75,7 @@ type Conclusao = {
 function buscarDelegacoes() {
   return supabase
     .from('delegacoes')
-    .select('ocorrencia_id, funcionario_id, situacao, comentario, concluida_em, funcionarios(nome)')
+    .select('ocorrencia_id, funcionario_id, situacao, comentario, concluida_em, funcionarios(nome, funcao)')
     .in('situacao', ['ativa', 'concluida'])
     .returns<Delegacao[]>()
 }
@@ -129,7 +122,7 @@ function porOcorrencia(lista: Delegacao[], conclusoes: Conclusao[]): Record<stri
     const info = (mapa[d.ocorrencia_id] ??= {})
     const nome = d.funcionarios?.nome ?? 'Funcionário'
     if (d.situacao === 'ativa') {
-      info.ativa = { funcionarioId: d.funcionario_id, nome }
+      info.ativa = { funcionarioId: d.funcionario_id, nome, funcao: d.funcionarios?.funcao }
     } else if (
       d.concluida_em &&
       Date.parse(d.concluida_em) >= (ultimaConclusao[d.ocorrencia_id] ?? 0) &&
@@ -141,15 +134,6 @@ function porOcorrencia(lista: Delegacao[], conclusoes: Conclusao[]): Record<stri
   return mapa
 }
 
-// O comentário aparece em até 3 linhas; o "Ver tudo" só aparece quando ele pode passar disso.
-// A conta é aproximada (cerca de 40 caracteres por linha num card de celular).
-function comentarioLongo(comentario: string | null): boolean {
-  if (!comentario) return false
-  return comentario.length > 120 || comentario.split('\n').length > 3
-}
-
-// Nomes das colunas da US 1 (SQUAD1-61), também no seletor do card. O morador continua vendo
-// os da SQUAD1-5 (Pendente, Em análise, Resolvido) na página dele.
 const ROTULO_STATUS: Record<Status, string> = {
   novo: 'Novo',
   em_andamento: 'Em andamento',
@@ -175,9 +159,6 @@ function ordemNaColuna(a: Ocorrencia, b: Ocorrencia): number {
   if (pa !== pb) return pa - pb
   return a.created_at.localeCompare(b.created_at)
 }
-
-// "Delegado" só vem pela delegação (botão Delegar), nunca pela troca de status.
-const STATUS_ESCOLHIVEIS: Status[] = ['novo', 'em_andamento', 'concluido']
 
 // A função do banco devolve só as ocorrências dos condomínios em que o gestor tem vínculo
 // ativo, já das mais novas para as mais antigas. A urgência não vem de .from('ocorrencias'):
@@ -291,8 +272,6 @@ export function OcorrenciasDoGestor() {
   const [erroMotivos, setErroMotivos] = useState(false)
   // No celular o quadro mostra uma coluna por vez (DESIGN.md), escolhida nas abas.
   const [colunaAberta, setColunaAberta] = useState<Status>('novo')
-  // Comentários do funcionário abertos por inteiro ("Ver tudo"), por ocorrência.
-  const [comentariosAbertos, setComentariosAbertos] = useState<Set<string>>(new Set())
   // Seleção para agrupar (SQUAD1-128).
   const [selecionando, setSelecionando] = useState(false)
   const [selecionadas, setSelecionadas] = useState<string[]>([])
@@ -305,14 +284,25 @@ export function OcorrenciasDoGestor() {
   // Sobe a cada agrupamento, para recarregar os grupos e os motivos da prioridade.
   const [versaoGrupos, setVersaoGrupos] = useState(0)
 
-  function alternarComentario(id: string) {
-    setComentariosAbertos((atuais) => {
-      const novos = new Set(atuais)
-      if (novos.has(id)) novos.delete(id)
-      else novos.add(id)
-      return novos
-    })
-  }
+  const [dadosRelatos, setDadosRelatos] = useState<Record<string, DadosRelato>>({})
+
+  useEffect(() => {
+    const consulta = new AbortController()
+    supabase
+      .from('ocorrencias')
+      .select('id, origem, relator:profiles!ocorrencias_relatado_por_fkey(nome)')
+      .abortSignal(consulta.signal)
+      .returns<DadosRelato[]>()
+      .then(({ data, error }) => {
+        if (consulta.signal.aborted) return
+        if (error) {
+          console.error('Erro ao carregar quem relatou as ocorrências', error)
+          return
+        }
+        setDadosRelatos(Object.fromEntries(data.map((relato) => [relato.id, relato])))
+      })
+    return () => consulta.abort()
+  }, [versaoGrupos])
 
   useEffect(() => {
     // Rede de segurança do gatilho: pede a classificação das ocorrências que ficaram sem
@@ -625,17 +615,16 @@ export function OcorrenciasDoGestor() {
   }
 
   const aberta = itens.find((o) => o.id === ocorrenciaId)
-  const conclusao = conclusoes
-    .filter((item) => item.ocorrencia_id === aberta?.id)
-    .reduce<Conclusao | undefined>(
-      (ultima, item) => !ultima || Date.parse(item.created_at) > Date.parse(ultima.created_at)
-        ? item
-        : ultima,
-      undefined,
-    )
+  const conclusoesRecentes = maisRecentes(conclusoes)
+  const conclusao = aberta && conclusoesRecentes[aberta.id]
 
   function cartao(o: Ocorrencia) {
-    const concluida = delegacoes[o.id]?.concluida
+    const delegacao = delegacoes[o.id]
+    const dadosRelato = dadosRelatos[o.id]
+    const relator = dadosRelato?.origem === 'aplicativo'
+      ? o.registrado_por_nome
+      : dadosRelato?.relator?.nome
+    const autorConclusao = delegacao?.concluida?.nome ?? conclusoesRecentes[o.id]?.profiles?.nome
     const destino = parametrosDaOcorrencia(o.id)
     const marcada = selecionadas.includes(o.id)
     const motivoBloqueio = marcada ? null : motivoParaNaoSelecionar(o, ocorrenciasSelecionadas)
@@ -685,19 +674,19 @@ export function OcorrenciasDoGestor() {
             </span>
           )}
         </div>
-        <p className="cartao-meta quadro-onde">
-          {o.condominio_nome ?? 'Condomínio'}
-          {o.local && ` · ${o.local}`}
-        </p>
         <p id={`descricao-${o.id}`} className="cartao-titulo quadro-descricao">
           <Link className="quadro-link-ocorrencia" to={{ search: destino.toString() }}>
             {tituloDaOcorrencia(o)}
           </Link>
         </p>
+        <p className="cartao-meta quadro-onde">
+          {o.condominio_nome ?? 'Condomínio'}
+          {o.local && ` · ${o.local}`}
+        </p>
         <p className="cartao-meta quadro-rodape">
           <span className="quadro-info">
             <User size={14} aria-hidden />
-            {o.registrado_por_nome ?? 'Pessoa não identificada'}
+            {relator ?? 'Pessoa não identificada'}
           </span>
           <span aria-hidden>·</span>
           <span className="quadro-info">
@@ -707,122 +696,20 @@ export function OcorrenciasDoGestor() {
             </time>
           </span>
         </p>
-        <MotivoPrioridade
-          urgencia={o.urgencia_atual}
-          motivoIA={motivosIA[o.id] ?? null}
-          decisao={decisoes[o.id]}
-          meuId={meuId}
-        />
-        <SeletorPrioridade
-          ocorrenciaId={o.id}
-          concluida={o.status === 'concluido'}
-          urgencia={o.urgencia_atual}
-          decisao={decisoes[o.id]}
-          aoDefinir={(urgencia, justificativa) => definirPrioridade(o.id, urgencia, justificativa)}
-        />
-        <div className="quadro-status">
-          <label htmlFor={`status-${o.id}`} className="cartao-meta">Status</label>
-          <select
-            id={`status-${o.id}`}
-            value={o.status}
-            aria-describedby={
-              o.status === 'delegado'
-                ? `descricao-${o.id} aviso-status-${o.id}`
-                : `descricao-${o.id}`
-            }
-            disabled={salvandoId === o.id}
-            onChange={(e) => alterarStatus(o.id, e.target.value as Status)}
-          >
-            {/* Delegado aparece só na ocorrência já delegada, e não dá para escolher */}
-            {o.status === 'delegado' && (
-              <option value="delegado" disabled>
-                {ROTULO_STATUS.delegado}
-              </option>
-            )}
-            {STATUS_ESCOLHIVEIS.map((s) => (
-              <option key={s} value={s}>
-                {ROTULO_STATUS[s]}
-              </option>
-            ))}
-          </select>
-        </div>
-        {o.status === 'delegado' && (
-          <>
-            <p className="cartao-meta quadro-info quadro-responsavel">
-              <UserCheck size={14} aria-hidden />
-              Responsável:{' '}
-              {delegacoes[o.id]?.ativa?.nome ?? (erroDelegacoes ? 'não carregado' : '…')}
-            </p>
-            {/* Trocar o status revoga o link na hora ("assumir de volta"): avisa antes */}
-            <p id={`aviso-status-${o.id}`} className="campo-ajuda quadro-aviso-status">
-              Mudar o status tira a tarefa do funcionário, e o link dele deixa de funcionar.
-            </p>
-            <button
-              type="button"
-              className="botao quadro-delegar"
-              aria-describedby={`descricao-${o.id}`}
-              onClick={(evento) => {
-                evento.stopPropagation()
-                setDelegando({ ocorrencia: o, trocando: true })
-              }}
-            >
-              <Repeat size={16} aria-hidden /> Trocar responsável
-            </button>
-          </>
+        <ContagemCasosParecidos key={versaoGrupos} ocorrenciaId={o.id} />
+        {o.status === 'delegado' && delegacao?.ativa && (
+          <p className="cartao-meta quadro-responsavel">
+            → {delegacao.ativa.nome}
+            {delegacao.ativa.funcao && ` · ${delegacao.ativa.funcao}`}
+          </p>
         )}
         {o.status === 'em_andamento' && responsavelGestor && (
-          <p className="cartao-meta quadro-info quadro-responsavel">
-            <UserCheck size={14} aria-hidden />
-            Responsável: {responsavelGestor.gestorId === meuId ? 'você' : responsavelGestor.nome}
+          <p className="cartao-meta quadro-responsavel">
+            → {responsavelGestor.gestorId === meuId ? 'Você' : responsavelGestor.nome}
           </p>
         )}
-        {o.status === 'concluido' && !concluida && responsavelGestor && (
-          <p className="cartao-meta quadro-info quadro-responsavel">
-            <UserCheck size={14} aria-hidden />
-            Responsável: {responsavelGestor.gestorId === meuId ? 'você' : responsavelGestor.nome}
-          </p>
-        )}
-        {o.status === 'concluido' && concluida && (
-          <div className="quadro-comentario">
-            <p className="cartao-meta quadro-info">
-              <MessageSquareText size={14} aria-hidden />
-              Concluída por {concluida.nome}
-            </p>
-            <p
-              id={`comentario-${o.id}`}
-              className={
-                comentariosAbertos.has(o.id)
-                  ? 'quadro-comentario-texto quadro-comentario-aberto'
-                  : 'quadro-comentario-texto'
-              }
-            >
-              {concluida.comentario ?? 'Sem comentário.'}
-            </p>
-            {comentarioLongo(concluida.comentario) && (
-              <button
-                type="button"
-                className="quadro-acao-texto"
-                aria-expanded={comentariosAbertos.has(o.id)}
-                aria-controls={`comentario-${o.id}`}
-                onClick={() => alternarComentario(o.id)}
-              >
-                {comentariosAbertos.has(o.id) ? 'Ver menos' : 'Ver tudo'}
-              </button>
-            )}
-          </div>
-        )}
-        {(o.status === 'novo' || o.status === 'em_andamento') && (
-          <button
-            type="button"
-            className="botao quadro-delegar"
-            aria-describedby={`descricao-${o.id}`}
-            onClick={(evento) => {
-              evento.stopPropagation()
-              setDelegando({ ocorrencia: o, trocando: false })
-            }}
-          >
-            <Send size={16} aria-hidden /> Delegar
-          </button>
+        {o.status === 'concluido' && autorConclusao && (
+          <p className="cartao-meta quadro-responsavel">Concluída por {autorConclusao}</p>
         )}
         {sugestao?.tipo === 'sugerido' && (
           <div className="quadro-sugestao">
@@ -845,19 +732,9 @@ export function OcorrenciasDoGestor() {
             </button>
           </div>
         )}
-        {sugestao?.tipo === 'sem_sugestao' && (
-          <div className="quadro-sugestao">
-            <p className="quadro-sugestao-texto">Sem sugestão de funcionário</p>
-          </div>
-        )}
         {o.status === 'novo' && erroEnvio?.id === o.id && (
           <p role="alert" className="campo-erro">
             {erroEnvio.mensagem}
-          </p>
-        )}
-        {erroStatus?.id === o.id && (
-          <p role="alert" className="campo-erro">
-            {erroStatus.mensagem}
           </p>
         )}
       </li>
@@ -1025,7 +902,7 @@ export function OcorrenciasDoGestor() {
           ocorrencia={aberta}
           carregando={carregando}
           erro={erro}
-          status={aberta && ROTULO_STATUS[aberta.status]}
+          rotulosStatus={ROTULO_STATUS}
           motivoIA={aberta ? motivosIA[aberta.id] : null}
           decisao={aberta && decisoes[aberta.id]}
           meuId={meuId}
@@ -1033,7 +910,7 @@ export function OcorrenciasDoGestor() {
           erroStatus={erroStatus?.id === ocorrenciaId ? erroStatus.mensagem : undefined}
           versaoAtividade={versaoAtividade}
           aoDefinirPrioridade={(urgencia, motivo) => definirPrioridade(ocorrenciaId, urgencia, motivo)}
-          aoConcluir={() => alterarStatus(ocorrenciaId, 'concluido')}
+          aoMudarStatus={(status) => alterarStatus(ocorrenciaId, status)}
           aoTirarDoGrupo={tirarDoGrupo}
           aoDelegar={() => aberta && setDelegando({ ocorrencia: aberta, trocando: aberta.status !== 'novo' })}
           conclusao={aberta && delegacoes[aberta.id]?.concluida}
