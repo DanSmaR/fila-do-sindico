@@ -16,7 +16,7 @@ uv add <pacote>          # nunca pip install
 
 - `app/main.py` — rotas (`GET /health`; `POST /classificar`, com o mesmo `X-Webhook-Secret` do webhook)
 - `app/webhook.py` — `POST /webhook`: aviso do gatilho do banco (segredo, 202, classificação e embedding em segundo plano); `POST /embedding`: aviso da conclusão (SQUAD1-116)
-- `app/whatsapp.py` — `POST /whatsapp`: recebe mensagens do WhatsApp pelo Twilio (valida `X-Twilio-Signature`, normaliza o 9º dígito, registra em log e responde TwiML vazio; SQUAD1-102)
+- `app/whatsapp.py` — `POST /whatsapp`: recebe mensagens do WhatsApp pela Evolution API (valida `X-Webhook-Secret`, ignora próprio chip e grupos, trata `@s.whatsapp.net`/`@lid` com 9º dígito e registra em log; SQUAD1-102)
 - `app/pendentes.py` — `POST /classificar-pendentes`: rede de segurança do webhook (até 20 ocorrências sem prioridade e até 20 sem embedding por chamada, em segundo plano)
 - `app/banco.py` — API REST do Supabase com a chave secreta (ler a ocorrência, chamar
   `gravar_classificacao`)
