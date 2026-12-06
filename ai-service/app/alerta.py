@@ -1,4 +1,4 @@
-"""POST /alerta: envio do alerta de urgente pelo WhatsApp, via Twilio (SQUAD1-115, história S3.3).
+"""POST /alerta: envio do alerta de urgente pelo WhatsApp, via Evolution API (SQUAD1-115, S3.3).
 
 O banco (SQUAD1-106) cria um alerta por ocorrência quando a prioridade vira Urgente e chama esta
 rota com o id do alerta. Responde 202 na hora e, em segundo plano:
@@ -11,7 +11,7 @@ rota com o id do alerta. Responde 202 na hora e, em segundo plano:
 4. registra o resultado (enviado, simulado ou falha) pela função registrar_alerta. A falha
    nunca afeta a ocorrência.
 
-Regras em docs/decisoes/2026-12-02-squad1-115-alerta-pelo-twilio.md.
+Regras em docs/decisoes/2026-12-02-squad1-115-alerta-pela-evolution.md.
 """
 
 import logging
@@ -35,11 +35,13 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Limites do Twilio Sandbox (história S3.3).
+# Limites do envio (SQUAD1-146): volume baixo para o chip não ser banido. O limite do dia é uma
+# proteção; o valor final é decisão do time.
 LIMITE_POR_DIA = 50
 INTERVALO_SEGUNDOS = 3.0
-# Curto: enquanto envia, o alerta segura a vez de todos os outros.
-TEMPO_LIMITE_TWILIO = httpx.Timeout(5.0, connect=3.0)
+# Curto: enquanto envia, o alerta segura a vez de todos os outros. A Evolution só responde depois
+# de entregar a mensagem ao WhatsApp, e o caminho passa pelo túnel.
+TEMPO_LIMITE_EVOLUTION = httpx.Timeout(10.0, connect=5.0)
 # Quanto um alerta espera a vez de enviar antes de desistir (e ficar pendente).
 ESPERA_MAXIMA_DA_VEZ_SEGUNDOS = 60.0
 
@@ -134,40 +136,53 @@ def montar_mensagem(dados: DadosDoAlerta, agora: datetime) -> str:
     return "\n".join(linhas)
 
 
-# --- Twilio ------------------------------------------------------------------------------
+# --- Evolution API ----------------------------------------------------------------------
 
-# (para, texto) -> identificador da mensagem no Twilio. Os testes passam um dublê.
+# (para, texto) -> identificador da mensagem na Evolution. Os testes passam um dublê.
 Enviador = Callable[[str, str], str]
 
 
-class TwilioNaoConfigurado(RuntimeError):
-    """Falta TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN ou TWILIO_WHATSAPP_FROM."""
+class EvolutionNaoConfigurada(RuntimeError):
+    """Falta EVOLUTION_URL, EVOLUTION_API_KEY ou EVOLUTION_INSTANCIA."""
 
 
-def enviar_pelo_twilio(para: str, texto: str) -> str:
-    """Levanta httpx.HTTPStatusError se o Twilio recusar. Nunca registra o token."""
-    sid = settings.twilio_account_sid
-    if not (sid and settings.twilio_auth_token and settings.twilio_whatsapp_from):
-        raise TwilioNaoConfigurado("Twilio sem conta, token ou número de origem.")
+class NumeroSemWhatsApp(RuntimeError):
+    """A Evolution respondeu que o número não tem WhatsApp (400 com exists: false)."""
+
+
+def _sem_whatsapp(resposta: httpx.Response) -> bool:
+    try:
+        itens = resposta.json().get("response", {}).get("message", [])
+    except (ValueError, AttributeError):
+        return False
+    return isinstance(itens, list) and any(
+        isinstance(i, dict) and i.get("exists") is False for i in itens
+    )
+
+
+def enviar_pela_evolution(para: str, texto: str) -> str:
+    """Levanta httpx.HTTPStatusError se a Evolution recusar. Nunca registra a chave."""
+    url = settings.evolution_url.rstrip("/")
+    if not (url and settings.evolution_api_key and settings.evolution_instancia):
+        raise EvolutionNaoConfigurada("Evolution sem endereço, chave ou instância.")
     with httpx.Client(
-        base_url="https://api.twilio.com",
-        auth=(sid, settings.twilio_auth_token),
-        timeout=TEMPO_LIMITE_TWILIO,
+        base_url=url,
+        headers={"apikey": settings.evolution_api_key},
+        timeout=TEMPO_LIMITE_EVOLUTION,
         transport=_transporte,
     ) as cliente:
         resposta = cliente.post(
-            f"/2010-04-01/Accounts/{sid}/Messages.json",
-            data={
-                "From": f"whatsapp:{settings.twilio_whatsapp_from}",
-                "To": f"whatsapp:{para}",
-                "Body": texto,
-            },
+            f"/message/sendText/{settings.evolution_instancia}",
+            # A Evolution quer só os dígitos: 55, DDD e o celular.
+            json={"number": para.lstrip("+"), "text": texto},
         )
+        if resposta.status_code == 400 and _sem_whatsapp(resposta):
+            raise NumeroSemWhatsApp("Número sem WhatsApp.")
         resposta.raise_for_status()
         # 2xx: a mensagem já saiu. Um corpo inesperado não pode virar falha.
         try:
-            return str(resposta.json().get("sid", ""))
-        except ValueError:
+            return str(resposta.json().get("key", {}).get("id", ""))
+        except (ValueError, AttributeError):
             return ""
 
 
@@ -197,7 +212,7 @@ def destinos_do_alerta(celulares: list[str]) -> list[str]:
 def processar_alerta(
     alerta_id: UUID,
     *,
-    enviar: Enviador = enviar_pelo_twilio,
+    enviar: Enviador = enviar_pela_evolution,
     agora: Callable[[], datetime] = lambda: datetime.now(UTC),
     relogio: Callable[[], float] = time.monotonic,
     dormir: Callable[[float], None] = time.sleep,

@@ -1,4 +1,4 @@
-"""Alerta de urgente pelo Twilio (SQUAD1-115), sem rede: dublês do banco e do Twilio.
+"""Alerta de urgente pela Evolution API (SQUAD1-115), sem rede: dublês do banco e da Evolution.
 
 Os casos da tarefa: envio, simulação, falha e limites.
 """
@@ -6,7 +6,6 @@ Os casos da tarefa: envio, simulação, falha e limites.
 import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from urllib.parse import parse_qs
 from uuid import UUID, uuid4
 
 import httpx
@@ -17,8 +16,9 @@ from app import alerta, banco
 from app.alerta import (
     INTERVALO_SEGUNDOS,
     LIMITE_POR_DIA,
-    TwilioNaoConfigurado,
-    enviar_pelo_twilio,
+    EvolutionNaoConfigurada,
+    NumeroSemWhatsApp,
+    enviar_pela_evolution,
     ha_quanto,
     montar_mensagem,
     normalizar_celular,
@@ -42,9 +42,9 @@ def configuracao(monkeypatch):
     monkeypatch.setattr(settings, "supabase_secret_key", "sb_secret_chave-de-teste")
     monkeypatch.setattr(settings, "app_url", "https://sindicondo.teste/")
     monkeypatch.setattr(settings, "alerta_enviar", False)
-    monkeypatch.setattr(settings, "twilio_account_sid", "AC-teste")
-    monkeypatch.setattr(settings, "twilio_auth_token", "token-de-teste")
-    monkeypatch.setattr(settings, "twilio_whatsapp_from", "+14155238886")
+    monkeypatch.setattr(settings, "evolution_url", "https://evolution.teste/")
+    monkeypatch.setattr(settings, "evolution_api_key", "chave-de-teste")
+    monkeypatch.setattr(settings, "evolution_instancia", "sindicondo")
     monkeypatch.setattr(alerta, "_ultimo_envio", 0.0)
 
 
@@ -274,9 +274,9 @@ def test_rota_sem_o_segredo_da_401(monkeypatch, segredo):
 # --- Falha ---------------------------------------------------------------------------
 
 
-def test_twilio_recusou_registra_a_falha_com_o_codigo(monkeypatch, na_prod):
+def test_evolution_recusou_registra_a_falha_com_o_codigo(monkeypatch, na_prod):
     falso = instalar(monkeypatch, dados())
-    pedido = httpx.Request("POST", "https://api.twilio.com/x")
+    pedido = httpx.Request("POST", "https://evolution.teste/x")
 
     def recusar(_para, _texto):
         raise httpx.HTTPStatusError(
@@ -318,13 +318,33 @@ def test_sem_celular_registra_a_falha(monkeypatch, na_prod):
     assert falso.registros[0][1:] == ("falha", "Nenhum síndico com celular válido.", 0)
 
 
-def test_twilio_sem_configuracao_registra_a_falha(monkeypatch, na_prod):
-    monkeypatch.setattr(settings, "twilio_auth_token", "")
+def test_evolution_sem_configuracao_registra_a_falha(monkeypatch, na_prod):
+    monkeypatch.setattr(settings, "evolution_api_key", "")
     falso = instalar(monkeypatch, dados())
 
-    processar(uuid4(), enviar_pelo_twilio)
+    processar(uuid4(), enviar_pela_evolution)
 
-    assert falso.registros[0][1:] == ("falha", "Envio falhou: TwilioNaoConfigurado.", 0)
+    assert falso.registros[0][1:] == ("falha", "Envio falhou: EvolutionNaoConfigurada.", 0)
+
+
+def test_numero_sem_whatsapp_registra_a_falha(monkeypatch, na_prod):
+    # A Evolution responde 400 com exists: false quando o número não tem WhatsApp.
+    corpo = {
+        "status": 400,
+        "error": "Bad Request",
+        "response": {"message": [{"jid": "5511988887777@s.whatsapp.net", "exists": False}]},
+    }
+    monkeypatch.setattr(
+        alerta, "_transporte", httpx.MockTransport(lambda _p: httpx.Response(400, json=corpo))
+    )
+    falso = instalar(monkeypatch, dados())
+
+    processar(uuid4(), enviar_pela_evolution)
+
+    _, situacao, detalhe, mensagens = falso.registros[0]
+    assert (situacao, mensagens) == ("falha", 0)
+    assert detalhe == "Envio falhou: NumeroSemWhatsApp."
+    assert "5511" not in detalhe
 
 
 def test_falha_do_banco_fica_no_log_e_nao_derruba(monkeypatch, caplog):
@@ -398,36 +418,45 @@ def test_ultima_mensagem_do_dia_ainda_sai(monkeypatch, na_prod):
 # --- Clientes HTTP -------------------------------------------------------------------
 
 
-def test_twilio_recebe_o_pedido_certo(monkeypatch):
+def test_evolution_recebe_o_pedido_certo(monkeypatch):
     pedidos: list[httpx.Request] = []
 
     def transporte(pedido):
         pedidos.append(pedido)
-        return httpx.Response(201, json={"sid": "SM999"})
+        return httpx.Response(201, json={"key": {"id": "3EB0ABC"}, "status": "PENDING"})
 
     monkeypatch.setattr(alerta, "_transporte", httpx.MockTransport(transporte))
 
-    assert enviar_pelo_twilio("+5511988887777", "Olá") == "SM999"
+    assert enviar_pela_evolution("+5511988887777", "Olá") == "3EB0ABC"
 
     pedido = pedidos[0]
-    assert pedido.url == "https://api.twilio.com/2010-04-01/Accounts/AC-teste/Messages.json"
-    assert pedido.headers["authorization"].startswith("Basic ")
-    assert parse_qs(pedido.read().decode()) == {
-        "From": ["whatsapp:+14155238886"],
-        "To": ["whatsapp:+5511988887777"],
-        "Body": ["Olá"],
-    }
+    assert pedido.url == "https://evolution.teste/message/sendText/sindicondo"
+    assert pedido.headers["apikey"] == "chave-de-teste"
+    assert "authorization" not in pedido.headers
+    assert json.loads(pedido.read()) == {"number": "5511988887777", "text": "Olá"}
 
 
-def test_twilio_sem_conta_nem_tenta(monkeypatch):
-    monkeypatch.setattr(settings, "twilio_account_sid", "")
+def test_evolution_sem_chave_nem_tenta(monkeypatch):
+    monkeypatch.setattr(settings, "evolution_api_key", "")
 
     def nao_chamar(_pedido):
-        raise AssertionError("não deveria chamar o Twilio")
+        raise AssertionError("não deveria chamar a Evolution")
 
     monkeypatch.setattr(alerta, "_transporte", httpx.MockTransport(nao_chamar))
-    with pytest.raises(TwilioNaoConfigurado):
-        enviar_pelo_twilio("+5511988887777", "Olá")
+    with pytest.raises(EvolutionNaoConfigurada):
+        enviar_pela_evolution("+5511988887777", "Olá")
+
+
+def test_evolution_400_sem_exists_e_erro_http(monkeypatch):
+    # Outro 400 (ex.: corpo inválido) não é "sem WhatsApp": fica com o código HTTP.
+    monkeypatch.setattr(
+        alerta,
+        "_transporte",
+        httpx.MockTransport(lambda _p: httpx.Response(400, json={"error": "Bad Request"})),
+    )
+    with pytest.raises(httpx.HTTPStatusError) as erro:
+        enviar_pela_evolution("+5511988887777", "Olá")
+    assert not isinstance(erro.value, NumeroSemWhatsApp)
 
 
 @pytest.fixture
@@ -570,11 +599,11 @@ def test_horario_sem_fuso_conta_como_utc():
     assert "há 5 min" in texto
 
 
-def test_twilio_aceitou_sem_json_conta_como_enviado(monkeypatch):
+def test_evolution_aceitou_sem_json_conta_como_enviado(monkeypatch):
     monkeypatch.setattr(
         alerta, "_transporte", httpx.MockTransport(lambda _p: httpx.Response(201, text="ok"))
     )
-    assert enviar_pelo_twilio("+5511988887777", "Olá") == ""
+    assert enviar_pela_evolution("+5511988887777", "Olá") == ""
 
 
 def test_reservar_alerta(banco_http):

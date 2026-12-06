@@ -34,13 +34,13 @@ class Settings(BaseSettings):
     llm_timeout_embedding_segundos: float = 10.0
 
     # Alerta de urgente pelo WhatsApp (SQUAD1-115). Falso em local e stage: o alerta só fica
-    # registrado como simulado. Só o Render da prod liga, para não gastar a cota do sandbox.
+    # registrado como simulado. Só o Render da prod liga, para o chip mandar pouco.
     alerta_enviar: bool = False
-    # Twilio (SQUAD1-107): conta, token e o número do sandbox, com +, ex.: +14155238886. Ficam
-    # só nas variáveis do Render, nunca no código.
-    twilio_account_sid: str = ""
-    twilio_auth_token: str = ""
-    twilio_whatsapp_from: str = ""
+    # Evolution API (SQUAD1-107 e SQUAD1-146): endereço público (sem barra no fim), a chave da
+    # instância e o nome da instância. Ficam só nas variáveis do Render, nunca no código.
+    evolution_url: str = ""
+    evolution_api_key: str = ""
+    evolution_instancia: str = ""
     # Endereço do front, para o link da ocorrência no alerta (sem barra no fim).
     app_url: str = "http://localhost:5173"
 
