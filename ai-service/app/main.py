@@ -13,8 +13,8 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(name)s: %(messa
 
 app = FastAPI(title="Fila do Síndico — Serviço de IA", version="0.1.0")
 app.include_router(webhook_router)
-app.include_router(pendentes_router)
 app.include_router(whatsapp_router)
+app.include_router(pendentes_router)
 
 
 @app.get("/health")

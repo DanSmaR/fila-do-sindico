@@ -39,10 +39,10 @@ Na `develop`, o serviço roda só local.
   diferentes em stage e prod):
   - `PORT=8000`: a porta do uvicorn, para o Render saber para onde mandar as requisições.
   - `WEBHOOK_SECRET`: o mesmo valor cadastrado no Vault do Supabase do mesmo ambiente.
+  - `EVOLUTION_WEBHOOK_SECRET`: segredo configurado no webhook da Evolution API (`SQUAD1-107`) para validar `X-Webhook-Secret` no `POST /whatsapp`.
   - `SUPABASE_URL` e `SUPABASE_SECRET_KEY`: o projeto do Supabase do mesmo ambiente e a chave
     secreta dele (`sb_secret_...`), para ler a ocorrência e gravar a classificação.
   - `LLM_API_KEY`: chave da API da Gemini. Vazia, só as regras classificam.
-  - `EVOLUTION_WEBHOOK_SECRET`: segredo configurado no webhook da Evolution API (`SQUAD1-107`) para validar `X-Webhook-Secret` no `POST /whatsapp`.
 - **Dorme depois de 15 minutos sem uso** e leva cerca de 1 minuto para voltar. Antes de uma
   demo, abra <https://fila-do-sindico-31lo.onrender.com/health> para acordá-lo.
 
