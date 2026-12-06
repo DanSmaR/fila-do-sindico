@@ -29,6 +29,9 @@ const SemAcesso = lazy(() =>
 const TarefaPublica = lazy(() =>
   import('./pages/TarefaPublica').then((m) => ({ default: m.TarefaPublica })),
 )
+const TarefasAbertas = lazy(() =>
+  import('./pages/TarefasAbertas').then((m) => ({ default: m.TarefasAbertas })),
+)
 
 export default function App() {
   return (
@@ -40,6 +43,9 @@ export default function App() {
         <Route path="/sem-acesso" element={<SemAcesso />} />
         {/* Link do WhatsApp para o funcionário (SQUAD1-77): sem login, o acesso vem do token */}
         <Route path="/tarefa/:token" element={<TarefaPublica />} />
+        {/* Tarefas abertas do funcionário (SQUAD1-131), pelo link de qualquer tarefa dele */}
+        <Route path="/tarefa/:token/abertas" element={<TarefasAbertas />} />
+        <Route path="/tarefa/:token/abertas/:delegacaoId" element={<TarefaPublica />} />
         <Route
           path="/quadro"
           element={

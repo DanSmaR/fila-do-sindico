@@ -28,6 +28,8 @@ npm run build     # checagem de tipos + build
   (`5511999998888`, como o banco guarda).
 - `src/lib/sugestaoFuncionario.ts` — seleção da sugestão mais recente, ordenação da janela
   de delegar, responsáveis gestores e mensagens de erro na delegação e assunção.
+- `src/lib/tarefasAbertas.ts` — lista de tarefas abertas do funcionário pelo link da tarefa,
+  texto do aviso e caminhos das tarefas.
 - `src/lib/tempo.ts` — tempo relativo e data completa para listas.
 - `src/lib/whatsapp.ts` — mensagem e links do WhatsApp e da tarefa, na delegação.
 
@@ -41,7 +43,9 @@ npm run build     # checagem de tipos + build
 | `/funcionarios` | `gestor` | Cadastro (`rpc('cadastrar_funcionario')`), lista e desativação (`rpc('desativar_funcionario')`) dos funcionários dos condomínios do gestor |
 | `/minhas-ocorrencias` | `morador` | Ocorrências do morador |
 | `/sem-acesso` | Logado sem perfil | Acesso ainda não liberado |
-| `/tarefa/:token` | Público (quem tem o link) | Tarefa delegada ao funcionário: ver e concluir (`rpc('ver_tarefa')`, `rpc('concluir_tarefa')`) e os casos parecidos já resolvidos (`rpc('casos_parecidos_da_tarefa')`; conclui com `p_compartilhavel: true`, SQUAD1-118). O `vercel.json` manda `Referrer-Policy: no-referrer` nessa rota, para o token não vazar |
+| `/tarefa/:token` | Público (quem tem o link) | Tarefa delegada ao funcionário: ver e concluir (`rpc('ver_tarefa_do_link')`, com `rpc('ver_tarefa')` se a migração ainda não existir, e `rpc('concluir_tarefa')`), o aviso "Você tem mais N tarefas abertas" (`rpc('tarefas_abertas_do_link')`, SQUAD1-131) e os casos parecidos já resolvidos (`rpc('casos_parecidos_da_tarefa')`; conclui com `p_compartilhavel: true`, SQUAD1-118). O `vercel.json` manda `Referrer-Policy: no-referrer` nessa rota, para o token não vazar |
+| `/tarefa/:token/abertas` | Público (quem tem o link) | Suas tarefas abertas: as tarefas abertas do funcionário no condomínio do link, por prioridade (`rpc('tarefas_abertas_do_link')`). Funcionário desativado vê "Acesso encerrado" (SQUAD1-131) |
+| `/tarefa/:token/abertas/:delegacaoId` | Público (quem tem o link) | Outra tarefa escolhida na lista: a mesma tela da tarefa, com `rpc('ver_tarefa_do_link')`, `rpc('concluir_tarefa_da_lista')` e `rpc('casos_parecidos_da_tarefa_da_lista')` (SQUAD1-131) |
 
 ## Design
 
