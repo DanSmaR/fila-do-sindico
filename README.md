@@ -270,6 +270,9 @@ de outra origem. Cada ambiente tem o próprio banco e o próprio serviço de IA:
 Supabase com o GitHub aplica as migrações, e o Render publica o ai-service, quando a branch do
 ambiente recebe um merge. Para testar a IA num endereço público, promova `develop → stage`.
 
+O workflow **Validação para stage** roda em toda PR para `stage` e usa o Supabase local com dados de teste.
+Em caso de falha, baixe os artefatos da execução para consultar os logs e, quando disponíveis, as capturas e traces do navegador.
+
 Dia a dia:
 
 ```bash
