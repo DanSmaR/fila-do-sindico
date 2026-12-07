@@ -6,6 +6,18 @@ select plan(25);
 -- Cenário (SQUAD1-131): a Helena delega três ocorrências do Edifício Jacarandá ao Josué e uma do
 -- Residencial Ipê Amarelo ao Josué de lá (o mesmo zelador cadastrado nos dois condomínios).
 -- Os tokens ficam em configurações da transação, que qualquer papel lê.
+-- As ocorrências nascem aqui, para o teste não depender de quantas o seed deixa em "novo".
+insert into public.ocorrencias (id, condominio_id, registrado_por, descricao, origem)
+values
+  ('00000000-0000-0000-0000-000000001311', '00000000-0000-0000-0000-00000000c101',
+   '00000000-0000-0000-0000-00000000a111', 'Lâmpada queimada no hall do bloco A.', 'aplicativo'),
+  ('00000000-0000-0000-0000-000000001312', '00000000-0000-0000-0000-00000000c101',
+   '00000000-0000-0000-0000-00000000a111', 'Tomada solta na garagem.', 'aplicativo'),
+  ('00000000-0000-0000-0000-000000001313', '00000000-0000-0000-0000-00000000c101',
+   '00000000-0000-0000-0000-00000000a111', 'Interfone do bloco B sem som.', 'aplicativo'),
+  ('00000000-0000-0000-0000-000000001314', '00000000-0000-0000-0000-00000000c102',
+   '00000000-0000-0000-0000-00000000a114', 'Luz do jardim apagada.', 'aplicativo');
+
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000a101"}';
 
 do $$
@@ -20,16 +32,12 @@ begin
   select id into v_josue_ipe from public.funcionarios
   where condominio_id = '00000000-0000-0000-0000-00000000c102' and nome = 'Josué Almeida' and ativo;
 
-  select array_agg(id order by created_at) into v_ocorrencias
-  from (
-    select id, created_at from public.ocorrencias
-    where condominio_id = '00000000-0000-0000-0000-00000000c101' and status = 'novo'
-    order by created_at
-    limit 3
-  ) t;
-  select id into v_ipe from public.ocorrencias
-  where condominio_id = '00000000-0000-0000-0000-00000000c102' and status = 'novo'
-  order by created_at limit 1;
+  v_ocorrencias := array[
+    '00000000-0000-0000-0000-000000001311'::uuid,
+    '00000000-0000-0000-0000-000000001312'::uuid,
+    '00000000-0000-0000-0000-000000001313'::uuid
+  ];
+  v_ipe := '00000000-0000-0000-0000-000000001314';
 
   perform set_config('teste.josue', v_josue::text, true);
   perform set_config('teste.oco1', v_ocorrencias[1]::text, true);

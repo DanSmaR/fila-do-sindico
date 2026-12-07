@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   caminhoDaLista,
   caminhoDaTarefa,
@@ -7,6 +7,9 @@ import {
   textoDoAviso,
   type TarefaAberta,
 } from './tarefasAbertas'
+
+// O módulo importa o cliente do Supabase, que exige as variáveis de ambiente; o teste não usa o banco.
+vi.mock('./supabase', () => ({ supabase: { rpc: vi.fn() } }))
 
 const TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE'
 
