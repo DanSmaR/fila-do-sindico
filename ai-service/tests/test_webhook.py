@@ -178,10 +178,18 @@ def test_sem_classificacao_nao_sugere(monkeypatch):
     assert falso.sugeridas == []
 
 
-def test_ocorrencia_ja_classificada_nao_sugere_de_novo(monkeypatch):
-    falso = instalar_banco(monkeypatch, ocorrencia("Cano vazando", ja_classificada=True))
-    avisar(falso.ocorrencia.id)
-    assert falso.sugeridas == []
+def test_ocorrencia_ja_classificada_segue_para_sugestao_e_embedding(monkeypatch):
+    alvo = ocorrencia("Cano vazando", ja_classificada=True)
+    falso = instalar_banco(monkeypatch, alvo)
+    embeddings: list[UUID] = []
+    monkeypatch.setattr(webhook, "atualizar_sem_derrubar", embeddings.append)
+
+    resposta = avisar(alvo.id)
+
+    assert resposta.status_code == 202
+    assert falso.gravadas == []
+    assert falso.sugeridas == [alvo.id]
+    assert embeddings == [alvo.id]
 
 
 # --- Ocorrência repetida ou inexistente ----------------------------------------

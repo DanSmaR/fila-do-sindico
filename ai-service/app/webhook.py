@@ -57,15 +57,18 @@ def classificar_e_gravar(ocorrencia_id: UUID) -> None:
             logger.warning("Ocorrência %s não encontrada no banco.", ocorrencia_id)
             return
         if ocorrencia.ja_classificada:
-            logger.info("Ocorrência %s já classificada: nada a fazer.", ocorrencia_id)
-            return
-        resultado = classificar(
-            OcorrenciaEntrada(descricao=ocorrencia.descricao, local=ocorrencia.local)
-        )
-        banco.gravar_classificacao(
-            ocorrencia_id, resultado.classificacao, resultado.origem, resultado.modelo_versao
-        )
-        logger.info("Ocorrência %s classificada e gravada.", ocorrencia_id)
+            logger.info(
+                "Ocorrência %s já classificada: pulando classificação e seguindo para sugestão.",
+                ocorrencia_id,
+            )
+        else:
+            resultado = classificar(
+                OcorrenciaEntrada(descricao=ocorrencia.descricao, local=ocorrencia.local)
+            )
+            banco.gravar_classificacao(
+                ocorrencia_id, resultado.classificacao, resultado.origem, resultado.modelo_versao
+            )
+            logger.info("Ocorrência %s classificada e gravada.", ocorrencia_id)
     except Exception:
         logger.exception("Falha ao classificar a ocorrência %s.", ocorrencia_id)
         return

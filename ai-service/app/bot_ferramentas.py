@@ -5,7 +5,6 @@ banco e no código que cadastros pendentes ou celulares sem cadastro nunca abram
 emergência nem atualizem chamados.
 """
 
-import os
 import re
 from dataclasses import dataclass
 from uuid import UUID
@@ -112,9 +111,8 @@ def normalizar_celular_banco(numero: str | None) -> str | None:
 
 
 def link_minhas_ocorrencias(app_url: str | None = None) -> str:
-    """Monta a URL pública de Minhas ocorrências sem depender de alterações em Settings."""
-    base = app_url or getattr(settings, "app_url", "") or os.getenv("APP_URL", "")
-    base = (base or "http://localhost:5173").strip().rstrip("/")
+    """Monta a URL pública de Minhas ocorrências usando APP_URL configurada em Settings."""
+    base = (app_url or settings.app_url or "http://localhost:5173").strip().rstrip("/")
     return f"{base}/minhas-ocorrencias"
 
 

@@ -344,3 +344,8 @@ def test_registrar_mensagem_valida_direcao_e_texto():
         bot_ferramentas.link_minhas_ocorrencias("https://x.app/")
         == "https://x.app/minhas-ocorrencias"
     )
+
+
+def test_link_minhas_ocorrencias_usa_settings_app_url(monkeypatch):
+    monkeypatch.setattr(bot_ferramentas.settings, "app_url", "https://sindicondo.app/")
+    assert bot_ferramentas.link_minhas_ocorrencias() == "https://sindicondo.app/minhas-ocorrencias"
