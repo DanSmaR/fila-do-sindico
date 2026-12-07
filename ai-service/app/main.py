@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import Depends, FastAPI
 
 from app.alerta import router as alerta_router
@@ -6,9 +8,13 @@ from app.pendentes import router as pendentes_router
 from app.schemas import Classificacao, OcorrenciaEntrada
 from app.webhook import conferir_segredo
 from app.webhook import router as webhook_router
+from app.whatsapp import router as whatsapp_router
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(name)s: %(message)s")
 
 app = FastAPI(title="Fila do Síndico — Serviço de IA", version="0.1.0")
 app.include_router(webhook_router)
+app.include_router(whatsapp_router)
 app.include_router(pendentes_router)
 app.include_router(alerta_router)
 

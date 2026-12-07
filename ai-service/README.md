@@ -39,6 +39,7 @@ Na `develop`, o serviço roda só local.
   diferentes em stage e prod):
   - `PORT=8000`: a porta do uvicorn, para o Render saber para onde mandar as requisições.
   - `WEBHOOK_SECRET`: o mesmo valor cadastrado no Vault do Supabase do mesmo ambiente.
+  - `EVOLUTION_WEBHOOK_SECRET`: segredo configurado no webhook da Evolution API (`SQUAD1-107`) para validar `X-Webhook-Secret` no `POST /whatsapp`.
   - `SUPABASE_URL` e `SUPABASE_SECRET_KEY`: o projeto do Supabase do mesmo ambiente e a chave
     secreta dele (`sb_secret_...`), para ler a ocorrência e gravar a classificação.
   - `LLM_API_KEY`: chave da API da Gemini. Vazia, só as regras classificam.
@@ -127,6 +128,18 @@ Regras em `docs/decisoes/2026-12-02-squad1-116-embeddings.md`.
 - Modelo `gemini-embedding-001` (`LLM_MODELO_EMBEDDING`), 768 dimensões, vetor normalizado.
   Sem `LLM_API_KEY`, nada é gerado.
 - Lê o texto por `dados_do_embedding` e grava por `gravar_embedding_ocorrencia`; a tabela, a gravação e a busca são da SQUAD1-108.
+
+### Recebimento do WhatsApp (Evolution API)
+
+Rota `POST /whatsapp` que prepara o recebimento de mensagens para a S4.1 (`SQUAD1-102`, usando Evolution API conforme `SQUAD1-146`).
+Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
+
+1. Na Evolution API (conectada ao `stage`), o webhook de eventos `messages.upsert` aponta para `<URL do ai-service no Render>/whatsapp` (`POST`) enviando o cabeçalho `X-Webhook-Secret`.
+2. O serviço confere `X-Webhook-Secret` contra `EVOLUTION_WEBHOOK_SECRET`. Segredo ausente ou inválido: **401**.
+3. Ignora eventos que não sejam mensagens recebidas, mensagens do próprio chip (`fromMe: true`) e grupos/transmissões (`@g.us`, `@broadcast`).
+4. Extrai e normaliza o remetente brasileiro com o 9º dígito (`+55` + DDD + `9` + 8 dígitos), tratando tanto `@s.whatsapp.net` quanto o formato novo `@lid` (`remoteJidAlt` / `senderPn`), no mesmo padrão de `S3.1` e `S3.3`.
+5. Registra em log apenas metadados seguros (`id`, celular mascarado, tamanho do texto e tipo de mídia) e devolve **202** na hora, sem responder no WhatsApp ainda.
+6. Antes de qualquer demo, chame `GET /health` para acordar o serviço no plano Free do Render.
 
 ## Classificação
 
@@ -239,6 +252,7 @@ order by s.created_at desc;
 - `app/sugestao.py`: sugestão de funcionário com motivo, logo depois da classificação (veja "Sugestão de funcionário")
 - `app/titulo.py`: título pelas primeiras palavras do relato e a limpeza de dados pessoais do título
 - `app/trava.py`: trava de palavras de risco (força urgência `urgente`)
+- `app/whatsapp.py`: recebimento e registro das mensagens do WhatsApp enviadas pela Evolution API (`POST /whatsapp`)
 - `app/config.py`: variáveis de ambiente
 - `scripts/`: avaliação da classificação contra o gabarito (`avaliar_gabarito.py` e `metricas.py`)
 - `tests/gabarito/`: o gabarito de relatos rotulados e os resultados das rodadas (veja o README de lá)

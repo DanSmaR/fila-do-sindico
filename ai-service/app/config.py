@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     # código porque precisa ser igual ao da coluna da SQUAD1-108.
     llm_modelo_embedding: str = "gemini-embedding-001"
     llm_timeout_embedding_segundos: float = 10.0
+    # Segredo compartilhado do webhook da Evolution API (SQUAD1-102 / SQUAD1-107). Valida o
+    # cabeçalho X-Webhook-Secret em POST /whatsapp; vazio, a rota recusa toda chamada.
+    evolution_webhook_secret: str = ""
 
     # Alerta de urgente pelo WhatsApp (SQUAD1-115). Falso em local e stage: o alerta só fica
     # registrado como simulado. Só o Render da prod liga, para o chip mandar pouco.

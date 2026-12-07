@@ -1,0 +1,240 @@
+import logging
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import settings
+from app.main import app
+from app.whatsapp import (
+    eh_grupo_ou_broadcast,
+    mascarar_celular,
+    normalizar_celular,
+)
+
+SEGREDO_EVOLUTION = "segredo-evolution-teste"
+
+client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def configuracao(monkeypatch):
+    monkeypatch.setattr(settings, "evolution_webhook_secret", SEGREDO_EVOLUTION)
+
+
+def evento_evolution(
+    *,
+    event: str = "messages.upsert",
+    remote_jid: str = "5511999998888@s.whatsapp.net",
+    remote_jid_alt: str | None = None,
+    sender_pn: str | None = None,
+    data_sender_pn: str | None = None,
+    from_me: bool = False,
+    message_id: str = "MSG_001",
+    message: dict | None = None,
+    push_name: str = "Morador Teste",
+) -> dict:
+    chave: dict[str, object] = {
+        "remoteJid": remote_jid,
+        "fromMe": from_me,
+        "id": message_id,
+    }
+    if remote_jid_alt is not None:
+        chave["remoteJidAlt"] = remote_jid_alt
+    if sender_pn is not None:
+        chave["senderPn"] = sender_pn
+    dados: dict[str, object] = {
+        "key": chave,
+        "pushName": push_name,
+        "message": {"conversation": "Portão da garagem quebrou"} if message is None else message,
+    }
+    if data_sender_pn is not None:
+        dados["senderPn"] = data_sender_pn
+    return {
+        "event": event,
+        "instance": "sindicondo-stage",
+        "data": dados,
+    }
+
+
+def enviar_evolution(payload: dict, *, segredo: str | None = SEGREDO_EVOLUTION):
+    cabecalhos = {} if segredo is None else {"X-Webhook-Secret": segredo}
+    return client.post("/whatsapp", json=payload, headers=cabecalhos)
+
+
+# --- Normalização, máscara e grupos ------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("entrada", "esperado"),
+    [
+        ("5511999998888", "+5511999998888"),
+        ("551188887777", "+5511988887777"),
+        ("555599998888", "+5555999998888"),
+        ("5588887777", "+5555988887777"),
+        ("(61) 9688-5215", "+5561996885215"),
+        (None, None),
+        ("", None),
+        ("551133334444", None),
+        ("5501999998888", None),
+        ("abc", None),
+    ],
+)
+def test_normalizar_celular(entrada: str | None, esperado: str | None):
+    assert normalizar_celular(entrada) == esperado
+
+
+def test_mascarar_celular():
+    assert mascarar_celular("+5511999998888") == "+55119****8888"
+    assert mascarar_celular(None) == "invalido"
+
+
+def test_eh_grupo_ou_broadcast():
+    assert eh_grupo_ou_broadcast("120363000123456@g.us") is True
+    assert eh_grupo_ou_broadcast("status@broadcast") is True
+    assert eh_grupo_ou_broadcast("5511999998888@s.whatsapp.net") is False
+
+
+# --- Segredo e JSON ----------------------------------------------------------
+
+
+def test_segredo_vazio_recusa_com_401(monkeypatch):
+    monkeypatch.setattr(settings, "evolution_webhook_secret", "")
+    resposta = enviar_evolution(evento_evolution(), segredo="")
+    assert resposta.status_code == 401
+
+
+def test_sem_cabecalho_recusa_com_401():
+    resposta = enviar_evolution(evento_evolution(), segredo=None)
+    assert resposta.status_code == 401
+
+
+def test_segredo_errado_recusa_com_401():
+    resposta = enviar_evolution(evento_evolution(), segredo="errado")
+    assert resposta.status_code == 401
+
+
+def test_json_invalido_da_400():
+    resposta = client.post(
+        "/whatsapp",
+        content=b"{nao-e-json",
+        headers={"Content-Type": "application/json", "X-Webhook-Secret": SEGREDO_EVOLUTION},
+    )
+    assert resposta.status_code == 400
+
+
+# --- Filtros (outros eventos, próprio chip, grupos) --------------------------
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        evento_evolution(event="connection.update"),
+        evento_evolution(event="messages.update"),
+        evento_evolution(from_me=True),
+        evento_evolution(remote_jid="120363000123456@g.us"),
+        evento_evolution(remote_jid="status@broadcast"),
+    ],
+)
+def test_ignora_outros_eventos_proprio_chip_e_grupos(caplog, payload: dict):
+    with caplog.at_level(logging.INFO, logger="app.whatsapp"):
+        resposta = enviar_evolution(payload)
+    assert resposta.status_code == 202
+    assert resposta.content == b""
+    assert "Mensagem WhatsApp recebida" not in caplog.text
+
+
+# --- Formatos de remetente e mídias sem vazar PII ----------------------------
+
+
+def test_tradicional_sem_9_digito_normaliza_e_mascara_sem_vazar_pii(caplog):
+    payload = evento_evolution(
+        remote_jid="551188887777@s.whatsapp.net",
+        message_id="MSG_TRAD_1",
+        push_name="Carlos Lima",
+        message={"conversation": "Cheiro forte de gás no hall"},
+    )
+    with caplog.at_level(logging.INFO, logger="app.whatsapp"):
+        resposta = enviar_evolution(payload)
+
+    assert resposta.status_code == 202
+    assert resposta.content == b""
+    logs = caplog.text
+    assert "id=MSG_TRAD_1" in logs
+    assert "celular=+55119****7777" in logs
+    assert "tamanho_texto=27" in logs
+    assert "midia=nenhuma" in logs
+    assert "88887777" not in logs
+    assert "Cheiro forte de gás" not in logs
+    assert "Carlos Lima" not in logs
+    assert SEGREDO_EVOLUTION not in logs
+
+
+def test_jid_com_sufixo_de_dispositivo(caplog):
+    payload = evento_evolution(remote_jid="5511999998888:12@s.whatsapp.net", message_id="MSG_DEV")
+    with caplog.at_level(logging.INFO, logger="app.whatsapp"):
+        resposta = enviar_evolution(payload)
+    assert resposta.status_code == 202
+    assert "celular=+55119****8888" in caplog.text
+
+
+def test_formato_novo_lid_usa_remote_jid_alt_ou_sender_pn(caplog):
+    payload_alt = evento_evolution(
+        remote_jid="987654321098765@lid",
+        remote_jid_alt="556196885215@s.whatsapp.net",
+        message_id="MSG_LID_1",
+    )
+    with caplog.at_level(logging.INFO, logger="app.whatsapp"):
+        assert enviar_evolution(payload_alt).status_code == 202
+    assert "celular=+55619****5215" in caplog.text
+
+    caplog.clear()
+    payload_pn = evento_evolution(
+        remote_jid="987654321098765@lid",
+        data_sender_pn="555599998888@s.whatsapp.net",
+        message_id="MSG_LID_2",
+    )
+    with caplog.at_level(logging.INFO, logger="app.whatsapp"):
+        assert enviar_evolution(payload_pn).status_code == 202
+    assert "celular=+55559****8888" in caplog.text
+
+
+def test_lid_sem_numero_alternativo_nao_confunde_lid_com_celular(caplog):
+    payload = evento_evolution(
+        remote_jid="5511999998888@lid",
+        message_id="MSG_LID_SEM_PN",
+    )
+    with caplog.at_level(logging.INFO, logger="app.whatsapp"):
+        resposta = enviar_evolution(payload)
+    assert resposta.status_code == 202
+    assert "celular=invalido" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("mensagem", "texto_len", "midia"),
+    [
+        ({"extendedTextMessage": {"text": "Elevador parado"}}, 15, "nenhuma"),
+        (
+            {"ephemeralMessage": {"message": {"conversation": "Vazamento"}}},
+            9,
+            "nenhuma",
+        ),
+        (
+            {"imageMessage": {"caption": "Foto do portão", "mimetype": "image/jpeg"}},
+            14,
+            "imagem",
+        ),
+        ({"audioMessage": {"mimetype": "audio/ogg", "seconds": 4}}, 0, "audio"),
+        ({"stickerMessage": {"mimetype": "image/webp"}}, 0, "figurinha"),
+    ],
+)
+def test_extrai_tipos_de_mensagem_evolution(caplog, mensagem: dict, texto_len: int, midia: str):
+    payload = evento_evolution(message=mensagem, message_id="MSG_TIPO")
+    with caplog.at_level(logging.INFO, logger="app.whatsapp"):
+        resposta = enviar_evolution(payload)
+    assert resposta.status_code == 202
+    assert f"tamanho_texto={texto_len}" in caplog.text
+    assert f"midia={midia}" in caplog.text
+
+
+def test_health_continua_ok():
+    assert client.get("/health").json() == {"status": "ok"}
