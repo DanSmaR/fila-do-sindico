@@ -1,0 +1,14 @@
+services:
+  web:
+    build: ../web
+    environment:
+      VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
+      VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}
+    ports:
+      - "127.0.0.1:5173:5173"
+  ai-service:
+    build:
+      context: ../ai-service
+      target: prod
+    ports:
+      - "127.0.0.1:8000:8000"
