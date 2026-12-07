@@ -1,7 +1,17 @@
-import { Clock, MessageSquareText, Repeat, Send, User, UserCheck } from 'lucide-react'
+import {
+  Clock,
+  Layers,
+  MessageSquareText,
+  Repeat,
+  Send,
+  User,
+  UserCheck,
+  X,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { escolherPrincipal, motivoParaNaoSelecionar, relatosPorPrincipal } from '../lib/agrupamento'
 import { filtrarFila, TODOS } from '../lib/filtroFila'
 import { ROTULO_URGENCIA, URGENCIAS, type Urgencia } from '../lib/prioridade'
 import {
@@ -224,6 +234,26 @@ function mensagemDaPrioridade(error: { code?: string; message: string }): string
   return 'Não foi possível salvar a prioridade. Tente de novo.'
 }
 
+// Mensagens que a própria função juntar_ocorrencias escreve para o usuário.
+function mensagemDoAgrupamento(error: { code?: string; message: string }): string {
+  if (
+    (error.code === '22023' || error.code === '42501') &&
+    !error.message.startsWith('permission denied')
+  ) {
+    return error.message
+  }
+  return 'Não foi possível agrupar as ocorrências. Tente de novo.'
+}
+
+// Grupos de ocorrências (SQUAD1-127): uma linha por relato, com a principal. Só o gestor ativo
+// do condomínio lê (RLS). A fila já vem sem os relatos; aqui é só para a etiqueta "N relatos".
+function buscarGrupos() {
+  return supabase
+    .from('ocorrencias_agrupadas')
+    .select('principal_id')
+    .returns<{ principal_id: string }[]>()
+}
+
 export function OcorrenciasDoGestor() {
   const [parametros, definirParametros] = useSearchParams()
   const ocorrenciaId = parametros.get('ocorrencia')
@@ -263,6 +293,17 @@ export function OcorrenciasDoGestor() {
   const [colunaAberta, setColunaAberta] = useState<Status>('novo')
   // Comentários do funcionário abertos por inteiro ("Ver tudo"), por ocorrência.
   const [comentariosAbertos, setComentariosAbertos] = useState<Set<string>>(new Set())
+  // Seleção para agrupar (SQUAD1-128).
+  const [selecionando, setSelecionando] = useState(false)
+  const [selecionadas, setSelecionadas] = useState<string[]>([])
+  const [agrupando, setAgrupando] = useState(false)
+  const [erroAgrupar, setErroAgrupar] = useState<string | null>(null)
+  // Grupo recém-criado: aviso com a coluna e card em destaque.
+  const [agrupado, setAgrupado] = useState<{ id: string; coluna: Status } | null>(null)
+  // Quantos relatos cada principal tem, para a etiqueta "N relatos".
+  const [relatos, setRelatos] = useState<Record<string, number>>({})
+  // Sobe a cada agrupamento, para recarregar os grupos e os motivos da prioridade.
+  const [versaoGrupos, setVersaoGrupos] = useState(0)
 
   function alternarComentario(id: string) {
     setComentariosAbertos((atuais) => {
@@ -359,7 +400,97 @@ export function OcorrenciasDoGestor() {
     return () => {
       ativo = false
     }
-  }, [])
+  }, [versaoGrupos])
+
+  useEffect(() => {
+    let ativo = true
+    buscarGrupos().then(({ data, error }) => {
+      if (!ativo) return
+      if (error) {
+        // Sem a contagem, o card só fica sem a etiqueta "N relatos".
+        console.error('Erro ao carregar os grupos de ocorrências', error)
+        return
+      }
+      setRelatos(relatosPorPrincipal(data ?? []))
+    })
+    return () => {
+      ativo = false
+    }
+  }, [versaoGrupos])
+
+  // Esc sai da seleção (a janela de delegar tem o próprio Esc).
+  useEffect(() => {
+    if (!selecionando || delegando) return
+    function aoTeclar(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return
+      setSelecionando(false)
+      setSelecionadas([])
+      setErroAgrupar(null)
+    }
+    window.addEventListener('keydown', aoTeclar)
+    return () => window.removeEventListener('keydown', aoTeclar)
+  }, [selecionando, delegando])
+
+  // Depois de agrupar, leva o card do grupo para a tela.
+  useEffect(() => {
+    if (agrupado) {
+      document.getElementById(`cartao-${agrupado.id}`)?.scrollIntoView({ block: 'center' })
+    }
+  }, [agrupado])
+
+  function iniciarSelecao() {
+    setSelecionando(true)
+    setSelecionadas([])
+    setErroAgrupar(null)
+    setAgrupado(null)
+  }
+
+  function cancelarSelecao() {
+    setSelecionando(false)
+    setSelecionadas([])
+    setErroAgrupar(null)
+  }
+
+  function alternarSelecionada(id: string) {
+    setErroAgrupar(null)
+    setSelecionadas((atuais) =>
+      atuais.includes(id) ? atuais.filter((s) => s !== id) : [...atuais, id],
+    )
+  }
+
+  async function agrupar() {
+    setAgrupando(true)
+    setErroAgrupar(null)
+    const { data, error } = await supabase.rpc('juntar_ocorrencias', {
+      p_ocorrencia_ids: selecionadas,
+    })
+    if (error) {
+      console.error('Erro ao agrupar as ocorrências', error)
+      setErroAgrupar(mensagemDoAgrupamento(error))
+      setAgrupando(false)
+      return
+    }
+    // O banco devolve a principal. Recarrega a fila: os relatos saem, e a principal pode ter
+    // ganhado prioridade.
+    const principalId = data as string
+    const lista = await buscarOcorrencias()
+    if (lista.error) {
+      console.error('Erro ao carregar as ocorrências', lista.error)
+      setErro('Ocorrências agrupadas, mas não foi possível atualizar o quadro. Recarregue a página.')
+    } else {
+      const novas = lista.data as Ocorrencia[]
+      setItens(novas)
+      const coluna = novas.find((o) => o.id === principalId)?.status ?? 'novo'
+      setAgrupado({ id: principalId, coluna })
+      setColunaAberta(coluna)
+    }
+    setSelecionando(false)
+    setSelecionadas([])
+    setAgrupando(false)
+    setVersaoGrupos((v) => v + 1)
+    // Ao agrupar, a delegação de um relato é revogada.
+    setVersaoDelegacoes((v) => v + 1)
+  }
 
   async function definirPrioridade(
     id: string,
@@ -482,6 +613,10 @@ export function OcorrenciasDoGestor() {
     COLUNAS.map((s) => [s, visiveis.filter((o) => o.status === s).sort(ordemNaColuna)]),
   ) as Record<Status, Ocorrencia[]>
 
+  // A seleção vale para todas as ocorrências, mesmo as escondidas pelos filtros.
+  const ocorrenciasSelecionadas = itens.filter((o) => selecionadas.includes(o.id))
+  const principal = escolherPrincipal(ocorrenciasSelecionadas)
+
   function parametrosDaOcorrencia(id: string | null) {
     const novos = new URLSearchParams(parametros)
     if (id) novos.set('ocorrencia', id)
@@ -501,15 +636,22 @@ export function OcorrenciasDoGestor() {
 
   function cartao(o: Ocorrencia) {
     const concluida = delegacoes[o.id]?.concluida
-    const responsavelGestor = responsaveisGestor[o.id]
     const destino = parametrosDaOcorrencia(o.id)
+    const marcada = selecionadas.includes(o.id)
+    const motivoBloqueio = marcada ? null : motivoParaNaoSelecionar(o, ocorrenciasSelecionadas)
+    const classes = ['cartao', 'quadro-cartao']
+    if (o.status === 'concluido') classes.push('cartao-apagado')
+    if (marcada) classes.push('quadro-cartao-selecionado')
+    if (agrupado?.id === o.id) classes.push('quadro-cartao-destaque')
+    const responsavelGestor = responsaveisGestor[o.id]
     const sugestao = o.status === 'novo' ? sugestoes[o.id] : undefined
     const funcaoSugerida =
       sugestao?.tipo === 'sugerido' ? rotuloFuncao(sugestao.funcionario.funcao) : ''
     return (
       <li
         key={o.id}
-        className={o.status === 'concluido' ? 'cartao cartao-apagado quadro-cartao' : 'cartao quadro-cartao'}
+        id={`cartao-${o.id}`}
+        className={classes.join(' ')}
         onClick={(evento) => {
           if (!(evento.target instanceof Element)) return
           if (evento.target.closest('a, button, label, select, textarea, input, summary')) return
@@ -517,10 +659,32 @@ export function OcorrenciasDoGestor() {
           definirParametros(destino)
         }}
       >
-        {/* A concluída que a IA não classificou fica sem etiqueta (decisão da Riane) */}
-        {!(o.status === 'concluido' && !o.urgencia_atual) && (
-          <EtiquetaPrioridade urgencia={o.urgencia_atual} />
+        {selecionando && (
+          <label
+            className={motivoBloqueio ? 'quadro-selecao quadro-selecao-bloqueada' : 'quadro-selecao'}
+          >
+            <input
+              type="checkbox"
+              checked={marcada}
+              disabled={motivoBloqueio !== null || agrupando}
+              aria-describedby={`descricao-${o.id}`}
+              onChange={() => alternarSelecionada(o.id)}
+            />
+            <span>{motivoBloqueio ?? (marcada ? 'Selecionada' : 'Selecionar')}</span>
+          </label>
         )}
+        <div className="quadro-etiquetas">
+          {/* A concluída que a IA não classificou fica sem etiqueta (decisão da Riane) */}
+          {!(o.status === 'concluido' && !o.urgencia_atual) && (
+            <EtiquetaPrioridade urgencia={o.urgencia_atual} />
+          )}
+          {relatos[o.id] && (
+            <span className="quadro-relatos">
+              <Layers size={12} aria-hidden />
+              {relatos[o.id]} relatos
+            </span>
+          )}
+        </div>
         <p className="cartao-meta quadro-onde">
           {o.condominio_nome ?? 'Condomínio'}
           {o.local && ` · ${o.local}`}
@@ -755,7 +919,26 @@ export function OcorrenciasDoGestor() {
                 ))}
               </select>
             </label>
+            {selecionando ? (
+              <button type="button" className="botao" onClick={cancelarSelecao}>
+                <X size={16} aria-hidden /> Cancelar seleção
+              </button>
+            ) : (
+              <button type="button" className="botao" onClick={iniciarSelecao}>
+                <Layers size={16} aria-hidden /> Selecionar para agrupar
+              </button>
+            )}
           </div>
+          {selecionando && (
+            <p role="status" className="campo-ajuda quadro-resumo">
+              Marque as ocorrências do mesmo problema, no mesmo condomínio. Esc cancela.
+            </p>
+          )}
+          {agrupado && (
+            <p role="status" className="aviso aviso-sucesso quadro-resumo">
+              Ocorrências agrupadas. O grupo ficou em {ROTULO_STATUS[agrupado.coluna]}.
+            </p>
+          )}
           {erroMotivos && (
             <p role="alert" className="aviso aviso-erro quadro-resumo">
               Não foi possível carregar os motivos das prioridades.
@@ -806,6 +989,33 @@ export function OcorrenciasDoGestor() {
               </section>
             ))}
           </div>
+          {selecionando && principal && ocorrenciasSelecionadas.length >= 2 && (
+            <div className="quadro-barra-agrupar" role="region" aria-label="Agrupar ocorrências">
+              <div className="quadro-barra-texto">
+                <p className="quadro-barra-titulo">
+                  {ocorrenciasSelecionadas.length} ocorrências ·{' '}
+                  {principal.condominio_nome ?? 'Condomínio'}
+                </p>
+                <p className="cartao-meta quadro-barra-principal">
+                  Fica como principal: {principal.descricao} ({ROTULO_STATUS[principal.status]})
+                </p>
+                {erroAgrupar && (
+                  <p role="alert" className="campo-erro">
+                    {erroAgrupar}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                className="botao botao-principal"
+                disabled={agrupando}
+                onClick={agrupar}
+              >
+                <Layers size={16} aria-hidden />
+                {agrupando ? 'Agrupando…' : 'Agrupar ocorrências'}
+              </button>
+            </div>
+          )}
         </>
       )}
 

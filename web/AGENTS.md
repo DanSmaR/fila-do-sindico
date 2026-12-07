@@ -22,6 +22,7 @@ npm run build     # checagem de tipos + build
 - `src/pages/` — uma página por arquivo.
 - `src/components/` — pedaços usados em mais de uma página (`MarcaCaixa`, `CamposDeAcesso`).
 - `src/App.tsx` — todas as rotas.
+- `src/lib/agrupamento.ts` — regras da seleção para agrupar ocorrências no quadro (quem pode ser marcada, qual fica como principal e a contagem de relatos).
 - `src/lib/aprovacaoEmLote.ts` — aprovação de vários cadastros, um por vez, com as falhas de cada um.
 - `src/lib/cnpj.ts` — máscara e limpeza de CNPJ.
 - `src/lib/celular.ts` — máscara do celular e conversão para o formato do WhatsApp
@@ -36,7 +37,7 @@ npm run build     # checagem de tipos + build
 | Rota | Quem acessa | Tela |
 | --- | --- | --- |
 | `/login` | Público | Login |
-| `/quadro` | `gestor` | Quadro de ocorrências, com filtros por condomínio e por prioridade, e aprovação/recusa de cadastros pendentes. O parâmetro `?ocorrencia=<id>` abre o relato da ocorrência acima da fila |
+| `/quadro` | `gestor` | Quadro de ocorrências, com filtros por condomínio e por prioridade, seleção para agrupar ocorrências (`rpc('juntar_ocorrencias')`) e aprovação/recusa de cadastros pendentes. O parâmetro `?ocorrencia=<id>` abre o relato da ocorrência acima da fila |
 | `/condominios` | `gestor` | Cadastro (`rpc('cadastrar_condominio')`) e lista dos condomínios do gestor |
 | `/funcionarios` | `gestor` | Cadastro (`rpc('cadastrar_funcionario')`), lista e desativação (`rpc('desativar_funcionario')`) dos funcionários dos condomínios do gestor |
 | `/minhas-ocorrencias` | `morador` | Ocorrências do morador |

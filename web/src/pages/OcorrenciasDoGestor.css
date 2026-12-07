@@ -276,6 +276,104 @@
   cursor: progress;
 }
 
+/* Seleção para agrupar (SQUAD1-128). */
+.quadro-etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espaco-2);
+}
+
+/* "N relatos": neutra, para não parecer uma prioridade. */
+.quadro-relatos {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espaco-1);
+  padding: 2px var(--espaco-2);
+  border: var(--borda);
+  border-radius: 4px;
+  background: var(--cor-superficie-apagada);
+  color: var(--cor-texto-secundario);
+  font-size: var(--texto-xs);
+  font-weight: var(--peso-forte);
+}
+
+.quadro-selecao {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-2);
+  min-height: var(--altura-controle);
+  margin: calc(var(--espaco-2) * -1) 0 var(--espaco-1);
+  font-size: var(--texto-sm);
+  font-weight: var(--peso-forte);
+  cursor: pointer;
+}
+
+.quadro-selecao input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: inherit;
+}
+
+.quadro-selecao-bloqueada {
+  color: var(--cor-texto-sutil);
+  font-weight: var(--peso-normal);
+  cursor: not-allowed;
+}
+
+.quadro-cartao-selecionado {
+  border-color: var(--cor-acao);
+  box-shadow: 0 0 0 1px var(--cor-acao);
+}
+
+/* Card do grupo recém-criado. */
+.quadro-cartao-destaque {
+  border-color: var(--cor-acao);
+  background: var(--cor-acao-suave);
+}
+
+/* Barra embaixo da tela, com 2 ou mais selecionadas. */
+.quadro-barra-agrupar {
+  position: sticky;
+  bottom: var(--espaco-4);
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-3);
+  margin-top: var(--espaco-4);
+  padding: var(--espaco-3) var(--espaco-4);
+  border: var(--borda);
+  border-radius: var(--raio);
+  background: var(--cor-superficie);
+  box-shadow: var(--sombra-flutuante);
+}
+
+.quadro-barra-texto {
+  flex: 1;
+  min-width: 0;
+}
+
+.quadro-barra-titulo {
+  margin: 0;
+  font-weight: var(--peso-forte);
+}
+
+.quadro-barra-principal {
+  margin: var(--espaco-1) 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .quadro-barra-agrupar .botao {
+    width: 100%;
+  }
+}
+
 /* Sugestão de funcionário e botão Enviar no card em Novo (SQUAD1-120). */
 .quadro-sugestao {
   display: flex;
