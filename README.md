@@ -184,6 +184,9 @@ Na `develop` não há serviço no Render: o ai-service roda local, com o Supabas
 
   | Variável | Para quê |
   | --- | --- |
+  | `ALERTA_ENVIAR` | `true` só no serviço de prod: aí o alerta de urgente sai pelo WhatsApp. Na stage, `false`: o alerta fica só registrado como simulado (SQUAD1-115). Não deixe vazio: o serviço não sobe |
+  | `EVOLUTION_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCIA` | Endereço público da Evolution API, a chave e o nome da instância do WhatsApp (SQUAD1-107). Só no Render, nunca no repositório |
+  | `APP_URL` | Endereço do front do mesmo ambiente, para o link da ocorrência no alerta |
   | `PORT` | `8000`, a porta em que o uvicorn escuta. Diz ao Render para onde mandar as requisições |
   | `WEBHOOK_SECRET` | Segredo compartilhado com o gatilho do Supabase: o mesmo valor fica no Vault do projeto do Supabase do mesmo ambiente. Um segredo diferente em cada ambiente. Nunca no repositório. Vazio, o `/webhook` recusa tudo |
   | `SUPABASE_URL` | URL do projeto do Supabase do mesmo ambiente (stage no serviço de stage, produção no de prod) |
@@ -269,6 +272,9 @@ Não existem `main` nem `release/`. O CI (`origem-pr`) recusa PR para a `stage` 
 de outra origem. Cada ambiente tem o próprio banco e o próprio serviço de IA: a integração do
 Supabase com o GitHub aplica as migrações, e o Render publica o ai-service, quando a branch do
 ambiente recebe um merge. Para testar a IA num endereço público, promova `develop → stage`.
+
+O workflow **Validação para stage** roda em toda PR para `stage` e usa o Supabase local com dados de teste.
+Em caso de falha, baixe os artefatos da execução para consultar os logs e, quando disponíveis, as capturas e traces do navegador.
 
 Dia a dia:
 

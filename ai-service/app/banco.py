@@ -1,10 +1,11 @@
 """Acesso ao banco pela API REST do Supabase, com a chave secreta (papel service_role).
 
-Só o que o webhook e o "classificar pendentes" precisam: ler e listar as ocorrências, gravar
-a classificação pela função gravar_classificacao (migração 20261124035604_classificacao_ia.sql),
-a sugestão de funcionário pelas funções dados_da_sugestao e gravar_sugestao_funcionario
-e o embedding pelas funções dados_do_embedding, gravar_embedding_ocorrencia e
-ocorrencias_sem_embedding (SQUAD1-116 e SQUAD1-108).
+Só o que o webhook, o "classificar pendentes" e o alerta precisam: ler e listar as ocorrências,
+gravar a classificação pela função gravar_classificacao (migração
+20261124035604_classificacao_ia.sql), a sugestão de funcionário pelas funções dados_da_sugestao
+e gravar_sugestao_funcionario, o embedding pelas funções dados_do_embedding,
+gravar_embedding_ocorrencia e ocorrencias_sem_embedding (SQUAD1-116 e SQUAD1-108), e ler e
+registrar o alerta de urgente (SQUAD1-115 e 106).
 """
 
 from dataclasses import dataclass
@@ -214,3 +215,70 @@ def listar_sem_embedding(limite: int) -> list[UUID]:
         resposta = cliente.post("/rpc/ocorrencias_sem_embedding", json={"p_limite": limite})
         resposta.raise_for_status()
         return [UUID(valor) for valor in resposta.json()]
+
+
+@dataclass(frozen=True)
+class DadosDoAlerta:
+    situacao: str
+    ocorrencia_id: UUID
+    nome_condominio: str
+    # Título curto (SQUAD1-105/113). Nulo sem ele: o alerta usa um texto fixo, nunca o relato.
+    titulo: str | None
+    # Só o nome de quem relatou; nulo se não houver.
+    relatado_por: str | None
+    registrado_em: datetime
+    # Celular dos síndicos ativos do condomínio (SQUAD1-104).
+    celulares: list[str]
+    # Mensagens enviadas hoje por todos os alertas, para o limite diário do sandbox.
+    mensagens_hoje: int
+
+
+def buscar_dados_do_alerta(alerta_id: UUID) -> DadosDoAlerta | None:
+    """Dados do alerta pela função dados_do_alerta (SQUAD1-106)."""
+    with _cliente() as cliente:
+        resposta = cliente.post("/rpc/dados_do_alerta", json={"p_alerta_id": str(alerta_id)})
+        resposta.raise_for_status()
+        dados = resposta.json()
+    if not dados:
+        return None
+    return DadosDoAlerta(
+        situacao=dados["situacao"],
+        ocorrencia_id=UUID(dados["ocorrencia_id"]),
+        nome_condominio=dados["nome_condominio"],
+        titulo=dados.get("titulo"),
+        relatado_por=dados["relatado_por"],
+        registrado_em=datetime.fromisoformat(dados["registrado_em"]),
+        celulares=list(dados["celulares"] or []),
+        mensagens_hoje=int(dados["mensagens_hoje"]),
+    )
+
+
+def registrar_alerta(alerta_id: UUID, situacao: str, detalhe: str, mensagens: int) -> None:
+    """Grava enviado, simulado ou falha pela função registrar_alerta (SQUAD1-106)."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/registrar_alerta",
+            json={
+                "p_alerta_id": str(alerta_id),
+                "p_situacao": situacao,
+                "p_detalhe": detalhe,
+                "p_mensagens": mensagens,
+            },
+        )
+        resposta.raise_for_status()
+
+
+def reservar_alerta(alerta_id: UUID, mensagens: int, limite_do_dia: int) -> str:
+    """Pela função reservar_alerta (SQUAD1-106): "ok", "ocupado" (já não estava pendente) ou
+    "limite" (as mensagens passariam do limite do dia). Atômica no banco."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/reservar_alerta",
+            json={
+                "p_alerta_id": str(alerta_id),
+                "p_mensagens": mensagens,
+                "p_limite_do_dia": limite_do_dia,
+            },
+        )
+        resposta.raise_for_status()
+        return str(resposta.json())

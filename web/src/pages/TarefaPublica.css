@@ -72,3 +72,75 @@
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
+
+/* Tarefas abertas do funcionário (SQUAD1-131). Alvos grandes para tocar no celular. */
+.tarefa-outras {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-3);
+  min-height: 48px;
+  margin-bottom: var(--espaco-6);
+  padding: var(--espaco-3) var(--espaco-4);
+  border-radius: var(--raio);
+  background: var(--cor-acao-suave);
+  color: var(--cor-acao);
+  font-weight: var(--peso-forte);
+  text-decoration: none;
+}
+
+.tarefa-aviso + .tarefa-outras {
+  margin: var(--espaco-6) 0 0;
+}
+
+.tarefa-prioridade {
+  margin: var(--espaco-2) 0 0;
+}
+
+.tarefa-condominio {
+  margin: 0 0 var(--espaco-1);
+}
+
+.tarefas-abertas {
+  margin: var(--espaco-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tarefas-abertas li + li {
+  border-top: var(--borda);
+}
+
+.tarefas-abertas a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-3);
+  min-height: 56px;
+  padding: var(--espaco-3) 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tarefas-abertas-texto {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--espaco-1);
+  min-width: 0;
+}
+
+.tarefas-abertas-titulo {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: var(--peso-forte);
+  overflow-wrap: anywhere;
+}
+
+.tarefas-abertas-meta {
+  font-size: var(--texto-sm);
+  color: var(--cor-texto-secundario);
+  overflow-wrap: anywhere;
+}

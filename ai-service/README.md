@@ -39,9 +39,13 @@ Na `develop`, o serviço roda só local.
   diferentes em stage e prod):
   - `PORT=8000`: a porta do uvicorn, para o Render saber para onde mandar as requisições.
   - `WEBHOOK_SECRET`: o mesmo valor cadastrado no Vault do Supabase do mesmo ambiente.
+  - `EVOLUTION_WEBHOOK_SECRET`: segredo configurado no webhook da Evolution API (`SQUAD1-107`) para validar `X-Webhook-Secret` no `POST /whatsapp`.
   - `SUPABASE_URL` e `SUPABASE_SECRET_KEY`: o projeto do Supabase do mesmo ambiente e a chave
     secreta dele (`sb_secret_...`), para ler a ocorrência e gravar a classificação.
   - `LLM_API_KEY`: chave da API da Gemini. Vazia, só as regras classificam.
+  - `ALERTA_ENVIAR`: `true` só na prod; na stage fica `false` (o alerta só é registrado como simulado).
+    `EVOLUTION_URL`, `EVOLUTION_API_KEY` e `EVOLUTION_INSTANCIA`: o endereço público da Evolution API, a chave e o nome da instância (SQUAD1-107).
+    `APP_URL`: o endereço do front do mesmo ambiente, para o link.
 - **Dorme depois de 15 minutos sem uso** e leva cerca de 1 minuto para voltar. Antes de uma
   demo, abra <https://fila-do-sindico-31lo.onrender.com/health> para acordá-lo.
 
@@ -59,6 +63,42 @@ O gatilho do banco chama `POST /webhook` a cada ocorrência nova (contrato na SQ
    `gravar_classificacao`, com a `origem` e o `modelo_versao` que o `classificar()` devolve.
 
 Falhas ficam no log, e a ocorrência continua em "Aguardando triagem".
+
+### Alerta de urgente
+
+Quando a prioridade vira Urgente, o banco cria um alerta (SQUAD1-106) e chama `POST /alerta` com o `id` do alerta (SQUAD1-115).
+Regras em `docs/decisoes/2026-12-02-squad1-115-alerta-pela-evolution.md`.
+
+1. Mesmo `X-Webhook-Secret` do webhook.
+   Sem ele: **401**.
+   Responde **202** sem corpo, na hora.
+2. Em segundo plano, lê os dados pela função `dados_do_alerta`.
+   Alerta que já não está pendente é ignorado.
+3. Com `ALERTA_ENVIAR` falso (local e stage), registra **simulado** e nada sai.
+4. Na prod, manda pela Evolution API (`POST /message/sendText/<instância>`) uma mensagem para cada síndico ativo com celular:
+
+   ```
+   *Urgente · Edifício Jacarandá*
+   Cheiro forte de gás no corredor do 3º andar
+   Relatado por Juliana Costa · há 5 min
+   Abrir no Sindicondo: <APP_URL>/quadro?ocorrencia=<id>
+   ```
+
+   Do morador, só o nome.
+   O celular vai só com dígitos: `55`, DDD e o 9º dígito.
+5. Antes de enviar, reserva o alerta no banco (`reservar_alerta`): `pendente` vira `enviando` e as mensagens entram na conta do dia de uma vez.
+   Aviso repetido não reenvia.
+   Limites, para o chip não ser banido: uma mensagem a cada 3 segundos (um alerta por vez, no máximo 60 s de espera pela vez) e 50 por dia.
+   Passou do limite, o alerta fica como **falha**, com o motivo.
+6. Registra **enviado** ou **falha** pela função `registrar_alerta`, com o código HTTP do erro, nunca o número nem o texto.
+   Número sem WhatsApp (a Evolution responde 400 com `exists: false`) fica como falha `NumeroSemWhatsApp`.
+   A falha não afeta a ocorrência.
+
+Nome, título e condomínio entram numa linha só, sem links, sem formatação do WhatsApp e com tamanho limitado.
+Sem título curto, o alerta diz "Nova ocorrência urgente", nunca o relato.
+O serviço roda com um processo só: não use `--workers` nem `WEB_CONCURRENCY`.
+
+Os testes não chamam a Evolution: usam um `httpx.MockTransport` e um relógio falso.
 
 ### Classificar pendentes
 
@@ -88,6 +128,18 @@ Regras em `docs/decisoes/2026-12-02-squad1-116-embeddings.md`.
 - Modelo `gemini-embedding-001` (`LLM_MODELO_EMBEDDING`), 768 dimensões, vetor normalizado.
   Sem `LLM_API_KEY`, nada é gerado.
 - Lê o texto por `dados_do_embedding` e grava por `gravar_embedding_ocorrencia`; a tabela, a gravação e a busca são da SQUAD1-108.
+
+### Recebimento do WhatsApp (Evolution API)
+
+Rota `POST /whatsapp` que prepara o recebimento de mensagens para a S4.1 (`SQUAD1-102`, usando Evolution API conforme `SQUAD1-146`).
+Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
+
+1. Na Evolution API (conectada ao `stage`), o webhook de eventos `messages.upsert` aponta para `<URL do ai-service no Render>/whatsapp` (`POST`) enviando o cabeçalho `X-Webhook-Secret`.
+2. O serviço confere `X-Webhook-Secret` contra `EVOLUTION_WEBHOOK_SECRET`. Segredo ausente ou inválido: **401**.
+3. Ignora eventos que não sejam mensagens recebidas, mensagens do próprio chip (`fromMe: true`) e grupos/transmissões (`@g.us`, `@broadcast`).
+4. Extrai e normaliza o remetente brasileiro com o 9º dígito (`+55` + DDD + `9` + 8 dígitos), tratando tanto `@s.whatsapp.net` quanto o formato novo `@lid` (`remoteJidAlt` / `senderPn`), no mesmo padrão de `S3.1` e `S3.3`.
+5. Registra em log apenas metadados seguros (`id`, celular mascarado, tamanho do texto e tipo de mídia) e devolve **202** na hora, sem responder no WhatsApp ainda.
+6. Antes de qualquer demo, chame `GET /health` para acordar o serviço no plano Free do Render.
 
 ## Classificação
 
@@ -186,6 +238,7 @@ order by s.created_at desc;
 
 ## Estrutura
 
+- `app/alerta.py`: `POST /alerta`, o alerta de urgente pelo WhatsApp (veja "Alerta de urgente")
 - `app/main.py`: rotas (`GET /health` e `POST /classificar`, este com o mesmo segredo do webhook)
 - `app/webhook.py`: `POST /webhook`, o aviso do banco, e `POST /embedding`, o aviso da conclusão
 - `app/pendentes.py`: `POST /classificar-pendentes`, a rede de segurança do webhook e dos embeddings
@@ -199,6 +252,7 @@ order by s.created_at desc;
 - `app/sugestao.py`: sugestão de funcionário com motivo, logo depois da classificação (veja "Sugestão de funcionário")
 - `app/titulo.py`: título pelas primeiras palavras do relato e a limpeza de dados pessoais do título
 - `app/trava.py`: trava de palavras de risco (força urgência `urgente`)
+- `app/whatsapp.py`: recebimento e registro das mensagens do WhatsApp enviadas pela Evolution API (`POST /whatsapp`)
 - `app/config.py`: variáveis de ambiente
 - `scripts/`: avaliação da classificação contra o gabarito (`avaliar_gabarito.py` e `metricas.py`)
 - `tests/gabarito/`: o gabarito de relatos rotulados e os resultados das rodadas (veja o README de lá)
