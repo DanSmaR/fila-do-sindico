@@ -51,7 +51,7 @@ export function JanelaOcorrencia({
   ocorrencia,
   carregando,
   erro,
-  status,
+  rotulosStatus,
   motivoIA,
   decisao,
   meuId,
@@ -59,7 +59,7 @@ export function JanelaOcorrencia({
   erroStatus,
   versaoAtividade,
   aoDefinirPrioridade,
-  aoConcluir,
+  aoMudarStatus,
   aoTirarDoGrupo,
   aoDelegar,
   conclusao,
@@ -70,7 +70,7 @@ export function JanelaOcorrencia({
   ocorrencia?: Relato
   carregando: boolean
   erro: string | null
-  status?: string
+  rotulosStatus: Record<Relato['status'], string>
   motivoIA?: string | null
   decisao?: DecisaoPrioridade
   meuId?: string
@@ -78,7 +78,7 @@ export function JanelaOcorrencia({
   erroStatus?: string
   versaoAtividade: number
   aoDefinirPrioridade: (urgencia: Urgencia, motivo: string | null) => Promise<string | null>
-  aoConcluir: () => void
+  aoMudarStatus: (status: Relato['status']) => void
   aoTirarDoGrupo: (id: string) => Promise<string | null>
   aoDelegar: () => void
   conclusao?: { nome: string; comentario: string | null }
@@ -362,7 +362,7 @@ export function JanelaOcorrencia({
                 <h3 id="titulo-resumo-ocorrencia">Detalhes</h3>
                 <dl>
                   <dt>Status</dt>
-                  <dd>{status}</dd>
+                  <dd>{rotulosStatus[ocorrencia.status]}</dd>
                   {prioridade && <>
                     <dt>Prioridade atual</dt>
                     <dd>{prioridade}</dd>
@@ -370,13 +370,27 @@ export function JanelaOcorrencia({
                 </dl>
               </aside>
             </div>
-            {ocorrencia.status !== 'concluido' && (
-              <footer className="detalhes-rodape">
+            <footer className="detalhes-rodape">
+              {erroStatus && <p role="alert" className="aviso aviso-erro">{erroStatus}</p>}
+              <label className="campo">
+                <span className="campo-rotulo">Mudar status</span>
+                <select
+                  value={ocorrencia.status}
+                  disabled={salvandoStatus || tirando !== null || relatos === null}
+                  aria-describedby={ocorrencia.status === 'delegado' ? 'detalhes-aviso-concluir' : undefined}
+                  onChange={(evento) => aoMudarStatus(evento.target.value as Relato['status'])}
+                >
+                  {ocorrencia.status === 'delegado' && <option value="delegado" disabled>Delegado</option>}
+                  <option value="novo">{rotulosStatus.novo}</option>
+                  <option value="em_andamento">{rotulosStatus.em_andamento}</option>
+                  <option value="concluido">{rotulosStatus.concluido}</option>
+                </select>
+              </label>
+              {ocorrencia.status !== 'concluido' && (
                 <div className="detalhes-acoes">
-                  {erroStatus && <p role="alert" className="aviso aviso-erro">{erroStatus}</p>}
                   {ocorrencia.status === 'delegado' && (
                     <p className="campo-ajuda" id="detalhes-aviso-concluir">
-                      Ao concluir, o link da tarefa deixa de funcionar.
+                      Ao mudar o status, o link da tarefa deixa de funcionar.
                     </p>
                   )}
                   {ocorrencia.status === 'novo' && !emGrupo ? (
@@ -390,7 +404,7 @@ export function JanelaOcorrencia({
                         className="botao botao-principal"
                         disabled={salvandoStatus || tirando !== null || relatos === null}
                         aria-describedby={ocorrencia.status === 'delegado' ? 'detalhes-aviso-concluir' : undefined}
-                        onClick={aoConcluir}
+                        onClick={() => aoMudarStatus('concluido')}
                       >
                         <CircleCheck size={16} aria-hidden />
                         {salvandoStatus ? 'Concluindo…' : emGrupo ? `Concluir as ${totalRelatos}` : 'Concluir'}
@@ -403,8 +417,8 @@ export function JanelaOcorrencia({
                     </>
                   )}
                 </div>
-              </footer>
-            )}
+              )}
+            </footer>
           </div>
         )}
       </div>

@@ -86,7 +86,8 @@
 }
 
 .quadro-onde {
-  margin-top: var(--espaco-2);
+  margin-top: var(--espaco-1);
+  overflow-wrap: anywhere;
 }
 
 /* Descrição pode ter até 800 caracteres: o cartão mostra só o começo. */
@@ -124,10 +125,6 @@
   margin-top: var(--espaco-3);
 }
 
-.quadro-cartao .quadro-status select {
-  cursor: pointer;
-}
-
 /* Filtros por condomínio (SQUAD1-31) e por prioridade (SQUAD1-103), acima da lista. No
    celular, um embaixo do outro quando não cabem lado a lado. */
 .quadro-filtros {
@@ -153,39 +150,18 @@
   font-size: var(--texto-sm);
 }
 
-.quadro-cartao .quadro-status select:disabled {
-  opacity: 0.6;
-  cursor: progress;
-}
-
-/* Botão Delegar do card (SQUAD1-76). */
-.quadro-delegar {
-  margin-top: var(--espaco-3);
-}
-
-/* Responsável e comentário do funcionário no card (SQUAD1-78). */
-.quadro-responsavel {
-  display: flex;
-  margin-top: var(--espaco-3);
-}
-
-.quadro-comentario {
-  margin-top: var(--espaco-3);
-  padding-top: var(--espaco-3);
-  border-top: var(--borda);
-}
-
-.quadro-comentario-texto {
-  display: -webkit-box;
-  margin-top: var(--espaco-1);
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  font-size: var(--texto-sm);
-  color: var(--cor-texto-secundario);
+.quadro-responsavel,
+.quadro-casos-parecidos {
+  margin-top: var(--espaco-2);
   overflow-wrap: anywhere;
-  white-space: pre-line;
+}
+
+.quadro-casos-parecidos {
+  display: block;
+}
+
+.quadro-casos-parecidos:empty {
+  margin: 0;
 }
 
 /* Prioridade no card (SQUAD1-64): motivo, seletor e ações em texto. */
@@ -230,20 +206,6 @@
 }
 
 /* Comentário aberto por inteiro ("Ver tudo") e aviso no status do card delegado. */
-.quadro-comentario-aberto {
-  display: block;
-  -webkit-line-clamp: none;
-  line-clamp: none;
-}
-
-.quadro-comentario .quadro-acao-texto {
-  margin-top: var(--espaco-1);
-}
-
-.quadro-aviso-status {
-  margin-top: var(--espaco-1);
-}
-
 .quadro-acao-texto {
   padding: 0;
   border: none;
