@@ -15,6 +15,7 @@ uv add <pacote>          # nunca pip install
 ## Estrutura
 
 - `app/alerta.py` — `POST /alerta`: alerta de urgente pelo WhatsApp, via Evolution API (SQUAD1-115); simulado fora da prod (`ALERTA_ENVIAR`), uma mensagem a cada 3 s e até 50 por dia
+- `app/aviso_morador.py` — `POST /aviso-morador`: aviso no WhatsApp ao morador quando o chamado é encaminhado ou concluído (SQUAD1-130), reaproveitando o envio, o intervalo de 3 s e a cota diária de `app/alerta.py`
 - `app/main.py` — rotas (`GET /health`; `POST /classificar`, com o mesmo `X-Webhook-Secret` do webhook)
 - `app/webhook.py` — `POST /webhook`: aviso do gatilho do banco (segredo, 202, classificação e embedding em segundo plano); `POST /embedding`: aviso da conclusão (SQUAD1-116)
 - `app/whatsapp.py` — `POST /whatsapp`: recebe mensagens do WhatsApp pela Evolution API (valida `X-Webhook-Secret`, ignora próprio chip e grupos, trata `@s.whatsapp.net`/`@lid` com 9º dígito e registra em log; SQUAD1-102)

@@ -102,6 +102,14 @@ O serviço roda com um processo só: não use `--workers` nem `WEB_CONCURRENCY`.
 
 Os testes não chamam a Evolution: usam um `httpx.MockTransport` e um relógio falso.
 
+### Aviso ao morador
+
+Quando uma ocorrência do formulário (`aplicativo`) ou do WhatsApp (`whatsapp` com morador identificado) recebe responsável (delegação ou "Eu cuido") ou é concluída, o banco cria um pedido em `avisos_morador` (no máximo 1 `encaminhada` e 1 `concluida` por ocorrência, inclusive em grupos) e chama `POST /aviso-morador` com `{id}` (SQUAD1-130).
+
+1. Mesmo `X-Webhook-Secret` (**401** se inválido) e resposta **202** imediata sem corpo.
+2. Fora da prod (`ALERTA_ENVIAR` falso), registra **simulado** sem enviar.
+3. Na prod, compartilha o lock, o intervalo de 3 segundos entre mensagens e a cota diária de 50 envios do chip com `app/alerta.py`, enviando pela Evolution API ao celular normalizado do morador (`*Sindicondo · <Condomínio>*`, título curto sem número, texto do status e link `<APP_URL>/minhas-ocorrencias`). Nunca mostra prioridade, funcionário nem comentário.
+
 ### Classificar pendentes
 
 Rede de segurança para quando o aviso se perde (ai-service fora do ar, reinício no meio da
@@ -246,6 +254,7 @@ order by s.created_at desc;
 ## Estrutura
 
 - `app/alerta.py`: `POST /alerta`, o alerta de urgente pelo WhatsApp (veja "Alerta de urgente")
+- `app/aviso_morador.py`: `POST /aviso-morador`, aviso no WhatsApp ao morador ao encaminhar ou concluir (veja "Aviso ao morador")
 - `app/main.py`: rotas (`GET /health` e `POST /classificar`, este com o mesmo segredo do webhook)
 - `app/webhook.py`: `POST /webhook`, o aviso do banco, e `POST /embedding`, o aviso da conclusão
 - `app/pendentes.py`: `POST /classificar-pendentes`, a rede de segurança do webhook e dos embeddings

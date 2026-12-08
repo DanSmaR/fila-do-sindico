@@ -3,6 +3,7 @@ import logging
 from fastapi import Depends, FastAPI
 
 from app.alerta import router as alerta_router
+from app.aviso_morador import router as aviso_morador_router
 from app.classifier import classificar
 from app.pendentes import router as pendentes_router
 from app.schemas import Classificacao, OcorrenciaEntrada
@@ -17,6 +18,7 @@ app.include_router(webhook_router)
 app.include_router(whatsapp_router)
 app.include_router(pendentes_router)
 app.include_router(alerta_router)
+app.include_router(aviso_morador_router)
 
 
 @app.get("/health")
