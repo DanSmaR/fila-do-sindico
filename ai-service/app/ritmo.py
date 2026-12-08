@@ -56,7 +56,7 @@ def enviar_com_intervalo(para: str, texto: str) -> None:
 @dataclass
 class _Conversa:
     pendentes: list[str] = field(default_factory=list)
-    tarefa: asyncio.Task | None = None
+    tarefa: asyncio.Task[None] | None = None
 
 
 class Ritmo:
@@ -77,6 +77,7 @@ class Ritmo:
         self._envio_ligado = envio_ligado
         self._agora = agora
         self._conversas: dict[str, _Conversa] = {}
+        self._tarefas: set[asyncio.Task[None]] = set()
         self._ids_vistos: deque[str] = deque(maxlen=IDS_GUARDADOS)
 
     def repetida(self, message_id: str) -> bool:
@@ -108,7 +109,10 @@ class Ritmo:
         # Chegou outra mensagem: a espera recomeça.
         if conversa.tarefa and not conversa.tarefa.done():
             conversa.tarefa.cancel()
-        conversa.tarefa = asyncio.get_running_loop().create_task(self._esperar(celular))
+        tarefa = asyncio.create_task(self._esperar(celular))
+        conversa.tarefa = tarefa
+        self._tarefas.add(tarefa)
+        tarefa.add_done_callback(self._tarefas.discard)
         return True
 
     async def _esperar(self, celular: str) -> None:
@@ -141,8 +145,8 @@ class Ritmo:
 
     async def aguardar(self) -> None:
         """Para os testes: espera as respostas em andamento terminarem."""
-        while tarefas := [c.tarefa for c in self._conversas.values() if c.tarefa]:
-            await asyncio.gather(*tarefas, return_exceptions=True)
+        while self._tarefas:
+            await asyncio.gather(*self._tarefas, return_exceptions=True)
 
 
 ritmo = Ritmo()

@@ -149,6 +149,27 @@ def test_sem_resposta_nada_e_enviado():
     assert bot.enviadas == []
 
 
+def test_aguardar_inclui_resposta_ja_iniciada():
+    async def cenario() -> None:
+        iniciou = asyncio.Event()
+        liberar = asyncio.Event()
+
+        async def responder(celular: str, mensagens: list[str]) -> None:
+            iniciou.set()
+            await liberar.wait()
+
+        ritmo = Ritmo(espera=lambda: 0, responder=responder, agora=lambda: AGORA)
+        ritmo.receber(CELULAR, "oi", "M1", AGORA)
+        await iniciou.wait()
+        espera = asyncio.create_task(ritmo.aguardar())
+        await asyncio.sleep(0)
+        assert not espera.done()
+        liberar.set()
+        await espera
+
+    asyncio.run(cenario())
+
+
 def test_falha_ao_responder_nao_derruba_a_proxima_conversa(caplog):
     bot = Bot()
     falhou = {"vez": False}
