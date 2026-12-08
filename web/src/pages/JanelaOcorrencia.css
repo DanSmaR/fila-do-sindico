@@ -212,6 +212,16 @@
   list-style: none;
 }
 
+.detalhes-conversa {
+  max-block-size: 45dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+#conversa-whatsapp {
+  margin-block-start: var(--espaco-2);
+}
+
 .detalhes-relatos li:has(.detalhes-tirar-relato) {
   padding-bottom: var(--espaco-2);
 }
