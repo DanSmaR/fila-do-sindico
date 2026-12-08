@@ -1,18 +1,32 @@
-import { CircleCheck, Info, Link2Off } from 'lucide-react'
+import { ChevronRight, CircleCheck, Info, Link2Off } from 'lucide-react'
 import { useEffect, useState, type ReactNode, type SubmitEvent } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { MarcaCaixa } from '../components/MarcaCaixa'
+import type { Urgencia } from '../lib/prioridade'
 import { supabase } from '../lib/supabase'
+import {
+  buscarTarefasAbertas,
+  caminhoDaLista,
+  idDeDelegacaoValido,
+  quantasOutras,
+  textoDoAviso,
+} from '../lib/tarefasAbertas'
+import { EtiquetaPrioridade } from './PrioridadeNoCard'
 import './TarefaPublica.css'
 
 // Página pública da tarefa delegada (SQUAD1-77, US 3). O funcionário abre o link do WhatsApp
 // sem login. Usa só as funções públicas do link (SQUAD1-75): o acesso vem do token, não do
 // usuário. Chamadas sempre por POST (padrão do rpc), para o token não ir para logs de URL.
+//
+// Tarefas abertas do funcionário (SQUAD1-131): a mesma página abre outra tarefa escolhida na
+// lista (/tarefa/:token/abertas/:delegacaoId), sempre com o token do link que deu o acesso.
 
 const LIMITE_COMENTARIO = 800
 
 type Tarefa = {
   nome_condominio: string | null
+  titulo_curto?: string | null
+  urgencia?: Urgencia | null
   local: string | null
   descricao: string | null
   situacao: 'ativa' | 'concluida' | 'revogada'
@@ -27,9 +41,20 @@ type Estado =
   | { tipo: 'ativa'; tarefa: Tarefa }
   | { tipo: 'concluiu' }
 
-// ver_tarefa devolve uma linha para o token que existe e nenhuma para o inválido.
-async function buscarEstado(token: string): Promise<Estado> {
-  const { data, error } = await supabase.rpc('ver_tarefa', { p_token: token })
+// ver_tarefa_do_link devolve uma linha para o token que existe e nenhuma para o inválido. Com o
+// id da delegação, a tarefa escolhida na lista; nenhuma linha se ela não for do funcionário.
+async function buscarEstado(token: string, delegacaoId?: string): Promise<Estado> {
+  if (delegacaoId !== undefined && !idDeDelegacaoValido(delegacaoId)) return { tipo: 'invalida' }
+
+  let { data, error } = await supabase.rpc('ver_tarefa_do_link', {
+    p_token: token,
+    p_delegacao_id: delegacaoId ?? null,
+  })
+  // Se o front for publicado antes da migração, a tarefa do próprio link abre pela função de
+  // sempre (sem título curto e sem prioridade).
+  if (error?.code === 'PGRST202' && delegacaoId === undefined) {
+    ;({ data, error } = await supabase.rpc('ver_tarefa', { p_token: token }))
+  }
   if (error) {
     console.error('Erro ao carregar a tarefa', error)
     return { tipo: 'erro' }
@@ -38,6 +63,73 @@ async function buscarEstado(token: string): Promise<Estado> {
   if (!tarefa) return { tipo: 'invalida' }
   if (tarefa.situacao === 'ativa') return { tipo: 'ativa', tarefa }
   return { tipo: tarefa.situacao }
+}
+
+// Comentários de conclusão dos casos parecidos (SQUAD1-118). Só o texto: a função não devolve
+// link, condomínio, morador nem relato. Se falhar, a seção não aparece e a tarefa segue normal.
+function CasosParecidos({ token, delegacaoId }: { token: string; delegacaoId?: string }) {
+  const [comentarios, setComentarios] = useState<string[]>([])
+
+  useEffect(() => {
+    let ativo = true
+    const consulta =
+      delegacaoId === undefined
+        ? supabase.rpc('casos_parecidos_da_tarefa', { p_token: token })
+        : supabase.rpc('casos_parecidos_da_tarefa_da_lista', {
+            p_token: token,
+            p_delegacao_id: delegacaoId,
+          })
+    consulta.then(({ data, error }) => {
+      if (!ativo) return
+      if (error) {
+        console.error('Erro ao carregar os casos parecidos', error)
+        return
+      }
+      setComentarios((data as { comentario: string }[]).map((linha) => linha.comentario))
+    })
+    return () => {
+      ativo = false
+    }
+  }, [token, delegacaoId])
+
+  if (comentarios.length === 0) return null
+
+  return (
+    <section className="tarefa-casos" aria-labelledby="casos-parecidos-titulo">
+      <h2 id="casos-parecidos-titulo">Casos parecidos já resolvidos</h2>
+      <ul>
+        {comentarios.map((comentario, indice) => (
+          <li key={indice}>“{comentario}”</li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+// "Você tem mais N tarefas abertas" (regras 1 e 2). Só aparece com pelo menos uma outra tarefa
+// aberta. Funcionário desativado, link revogado ou falha na consulta: não aparece, e a tarefa
+// segue normal.
+function AvisoOutrasTarefas({ token, delegacaoId }: { token: string; delegacaoId?: string }) {
+  const [outras, setOutras] = useState(0)
+
+  useEffect(() => {
+    let ativo = true
+    buscarTarefasAbertas(token, delegacaoId).then((resultado) => {
+      if (ativo && resultado.tipo === 'ok') setOutras(quantasOutras(resultado.lista))
+    })
+    return () => {
+      ativo = false
+    }
+  }, [token, delegacaoId])
+
+  if (outras === 0) return null
+
+  return (
+    <Link to={caminhoDaLista(token)} className="tarefa-outras">
+      <span>{textoDoAviso(outras)}</span>
+      <ChevronRight size={20} aria-hidden />
+    </Link>
+  )
 }
 
 type AvisoProps = { icone: ReactNode; titulo: string; children: ReactNode }
@@ -54,11 +146,12 @@ function Aviso({ icone, titulo, children }: AvisoProps) {
 
 type FormularioProps = {
   token: string
+  delegacaoId?: string
   tarefa: Tarefa
   aoMudarEstado: (estado: Estado) => void
 }
 
-function FormularioTarefa({ token, tarefa, aoMudarEstado }: FormularioProps) {
+function FormularioTarefa({ token, delegacaoId, tarefa, aoMudarEstado }: FormularioProps) {
   const [comentario, setComentario] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
@@ -68,10 +161,29 @@ function FormularioTarefa({ token, tarefa, aoMudarEstado }: FormularioProps) {
     setErro(null)
     setEnviando(true)
 
-    const { error } = await supabase.rpc('concluir_tarefa', {
-      p_token: token,
-      p_comentario: comentario.trim() || null,
-    })
+    // p_compartilhavel: esta página mostra o aviso de que o comentário ajuda casos parecidos, e
+    // só ela marca o comentário como compartilhável (SQUAD1-118).
+    let { error } =
+      delegacaoId === undefined
+        ? await supabase.rpc('concluir_tarefa', {
+            p_token: token,
+            p_comentario: comentario.trim() || null,
+            p_compartilhavel: true,
+          })
+        : await supabase.rpc('concluir_tarefa_da_lista', {
+            p_token: token,
+            p_delegacao_id: delegacaoId,
+            p_comentario: comentario.trim() || null,
+            p_compartilhavel: true,
+          })
+    // Se o front for publicado antes da migração, a versão de três parâmetros ainda não existe:
+    // conclui pela de sempre, sem compartilhar, para a tarefa não travar.
+    if (error?.code === 'PGRST202' && delegacaoId === undefined) {
+      ;({ error } = await supabase.rpc('concluir_tarefa', {
+        p_token: token,
+        p_comentario: comentario.trim() || null,
+      }))
+    }
 
     if (!error) {
       setEnviando(false)
@@ -82,7 +194,7 @@ function FormularioTarefa({ token, tarefa, aoMudarEstado }: FormularioProps) {
     console.error('Erro ao concluir a tarefa', error)
     // O link pode ter deixado de valer com a página aberta (o síndico trocou o responsável ou
     // concluiu). Consulta de novo para mostrar o aviso certo.
-    const novo = await buscarEstado(token)
+    const novo = await buscarEstado(token, delegacaoId)
     setEnviando(false)
     // Só troca de tela se a situação mudou de verdade. Se a consulta também falhou (internet
     // fraca de quem está em campo), fica no formulário para não perder o comentário digitado.
@@ -101,8 +213,16 @@ function FormularioTarefa({ token, tarefa, aoMudarEstado }: FormularioProps) {
 
   return (
     <>
-      <h1>Tarefa</h1>
+      <AvisoOutrasTarefas token={token} delegacaoId={delegacaoId} />
+
+      <h1>{tarefa.titulo_curto || 'Tarefa'}</h1>
       <p className="subtitulo">{tarefa.nome_condominio}</p>
+      {/* A prioridade, com o mesmo nome que o síndico vê (regra 7). */}
+      {tarefa.urgencia !== undefined && (
+        <p className="tarefa-prioridade">
+          <EtiquetaPrioridade urgencia={tarefa.urgencia} />
+        </p>
+      )}
 
       <dl className="tarefa-dados">
         <dt>Local</dt>
@@ -110,6 +230,8 @@ function FormularioTarefa({ token, tarefa, aoMudarEstado }: FormularioProps) {
         <dt>O que aconteceu</dt>
         <dd className="tarefa-descricao">{tarefa.descricao}</dd>
       </dl>
+
+      <CasosParecidos token={token} delegacaoId={delegacaoId} />
 
       <form className="formulario" onSubmit={concluir} noValidate>
         <label className="campo">
@@ -124,7 +246,8 @@ function FormularioTarefa({ token, tarefa, aoMudarEstado }: FormularioProps) {
             aria-describedby="comentario-ajuda"
           />
           <span id="comentario-ajuda" className="tarefa-contador">
-            Só o síndico vê o comentário · {comentario.length}/{LIMITE_COMENTARIO}
+            Conte o que você fez, sem nomes, telefones nem senhas. Isso ajuda quem pegar um caso
+            parecido. · {comentario.length}/{LIMITE_COMENTARIO}
           </span>
         </label>
 
@@ -143,7 +266,7 @@ function FormularioTarefa({ token, tarefa, aoMudarEstado }: FormularioProps) {
 }
 
 export function TarefaPublica() {
-  const { token = '' } = useParams()
+  const { token = '', delegacaoId } = useParams()
   const [estado, setEstado] = useState<Estado>({ tipo: 'carregando' })
 
   // Sobe a cada "Tentar de novo", para a busca passar pelo mesmo efeito (e pela mesma proteção
@@ -152,13 +275,13 @@ export function TarefaPublica() {
 
   useEffect(() => {
     let ativo = true
-    buscarEstado(token).then((novo) => {
+    buscarEstado(token, delegacaoId).then((novo) => {
       if (ativo) setEstado(novo)
     })
     return () => {
       ativo = false
     }
-  }, [token, tentativa])
+  }, [token, delegacaoId, tentativa])
 
   function tentarDeNovo() {
     setEstado({ tipo: 'carregando' })
@@ -183,20 +306,34 @@ export function TarefaPublica() {
       )
       break
     case 'ativa':
-      conteudo = <FormularioTarefa token={token} tarefa={estado.tarefa} aoMudarEstado={setEstado} />
+      conteudo = (
+        <FormularioTarefa
+          key={delegacaoId ?? 'link'}
+          token={token}
+          delegacaoId={delegacaoId}
+          tarefa={estado.tarefa}
+          aoMudarEstado={setEstado}
+        />
+      )
       break
     case 'concluiu':
       conteudo = (
-        <Aviso icone={<CircleCheck size={24} aria-hidden />} titulo="Tarefa concluída">
-          Obrigado! O síndico já vê a tarefa como concluída.
-        </Aviso>
+        <>
+          <Aviso icone={<CircleCheck size={24} aria-hidden />} titulo="Tarefa concluída">
+            Obrigado! O síndico já vê a tarefa como concluída.
+          </Aviso>
+          <AvisoOutrasTarefas token={token} delegacaoId={delegacaoId} />
+        </>
       )
       break
     case 'concluida':
       conteudo = (
-        <Aviso icone={<CircleCheck size={24} aria-hidden />} titulo="Tarefa encerrada">
-          Esta tarefa já foi encerrada. Não é preciso fazer mais nada.
-        </Aviso>
+        <>
+          <Aviso icone={<CircleCheck size={24} aria-hidden />} titulo="Tarefa encerrada">
+            Esta tarefa já foi encerrada. Não é preciso fazer mais nada.
+          </Aviso>
+          <AvisoOutrasTarefas token={token} delegacaoId={delegacaoId} />
+        </>
       )
       break
     case 'revogada':

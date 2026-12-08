@@ -114,6 +114,31 @@ descrição da ocorrência vão nessa chamada.
 No painel (*Authentication*), a confirmação de e-mail fica desligada e *URL Configuration*
 aponta *Site URL* e *Redirect URLs* para o endereço da Vercel.
 
+**Ambiente novo, nesta ordem** (SQUAD1-94).
+O seed cria ocorrências, e cada uma avisa o ai-service na hora.
+Se o serviço não estiver pronto, elas ficam pelas regras ou sem classificação, e reclassificar exige mexer no histórico imutável (SQUAD1-91):
+
+1. Migrações aplicadas no projeto (*Database → Migrations*).
+2. Serviço do Render no último commit da branch, com todas as variáveis da tabela do *Serviço de IA* abaixo, incluindo a `LLM_API_KEY`.
+3. `ai_service_url` e `ai_webhook_secret` no Vault do projeto.
+4. Teste com uma ocorrência nova.
+   Num banco vazio, crie antes um gestor e um condomínio.
+   Espere a classificação e rode no SQL Editor do projeto:
+
+   ```sql
+   select ocorrencia_id, origem, created_at
+   from public.classificacoes_ia
+   order by created_at desc
+   limit 5;
+   ```
+
+   A ocorrência de teste deve aparecer com `origem` igual a `ia` ou `ia+trava`.
+   Se aparecer `regra` ou `regra+trava`, a Gemini não foi usada ou falhou: confira a `LLM_API_KEY` e o log do Render.
+   Se não aparecer, confira os passos 1 a 3 e o log do Render.
+   Não procure `origem ia` no log: essa mensagem é INFO e não aparece na configuração padrão do uvicorn.
+   A classificação de teste fica no histórico imutável.
+5. Só então o seed (`db push --linked --include-seed`).
+
 **Front → Vercel.** O front é estático (o build gera HTML, JS e CSS), então não precisa de
 container em produção. Na Vercel:
 
@@ -159,11 +184,21 @@ Na `develop` não há serviço no Render: o ai-service roda local, com o Supabas
 
   | Variável | Para quê |
   | --- | --- |
+  | `ALERTA_ENVIAR` | `true` só no serviço de prod: aí o alerta de urgente sai pelo WhatsApp. Na stage, `false`: o alerta fica só registrado como simulado (SQUAD1-115). Não deixe vazio: o serviço não sobe |
+  | `EVOLUTION_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCIA` | Endereço público da Evolution API, a chave e o nome da instância do WhatsApp (SQUAD1-107). Só no Render, nunca no repositório |
+  | `APP_URL` | Endereço do front do mesmo ambiente, para o link da ocorrência no alerta |
+  | `WHATSAPP_BOT_ENVIAR` | `true` só no serviço de prod: aí a resposta do bot sai pelo WhatsApp. Na stage, `false`: a resposta fica só no log (SQUAD1-143) |
+  | `WHATSAPP_ESPERA_SEGUNDOS` | Segundos que o bot espera depois da última mensagem antes de responder. Padrão 4 |
   | `PORT` | `8000`, a porta em que o uvicorn escuta. Diz ao Render para onde mandar as requisições |
   | `WEBHOOK_SECRET` | Segredo compartilhado com o gatilho do Supabase: o mesmo valor fica no Vault do projeto do Supabase do mesmo ambiente. Um segredo diferente em cada ambiente. Nunca no repositório. Vazio, o `/webhook` recusa tudo |
   | `SUPABASE_URL` | URL do projeto do Supabase do mesmo ambiente (stage no serviço de stage, produção no de prod) |
   | `SUPABASE_SECRET_KEY` | Chave secreta (`sb_secret_...`) desse mesmo projeto, em *Project Settings → API Keys*: o webhook lê a ocorrência e grava a classificação com ela. Só no Render, nunca no front nem no repositório |
-  | `LLM_API_KEY` | Chave da Gemini. Vazia até o serviço passar a usar o LLM |
+  | `LLM_API_KEY` | Chave da Gemini (Google AI Studio). **Obrigatória:** vazia, o serviço nem chama a Gemini e classifica tudo pelas regras provisórias, sem aviso no log (origem `regra`) |
+
+  Os opcionais (`LLM_MODELO_DECISAO`, `LLM_TIMEOUT_SEGUNDOS`, `LLM_MODELO_JUSTIFICATIVA`, `LLM_TIMEOUT_JUSTIFICATIVA_SEGUNDOS`) só entram se o valor for diferente do padrão do `ai-service/.env.example`.
+
+- **Depois de cada promoção**, confira no log do deploy (*Checking out commit ...*) se o Render pegou o último commit da branch.
+  Se não pegou, use *Manual Deploy → Deploy latest commit* e veja se o *Auto-Deploy* está ligado.
 
 - **No Vault de cada projeto do Supabase**, `ai_service_url` aponta para o serviço do mesmo
   ambiente (stage → endereço de stage; prod → endereço de prod).
@@ -239,6 +274,9 @@ Não existem `main` nem `release/`. O CI (`origem-pr`) recusa PR para a `stage` 
 de outra origem. Cada ambiente tem o próprio banco e o próprio serviço de IA: a integração do
 Supabase com o GitHub aplica as migrações, e o Render publica o ai-service, quando a branch do
 ambiente recebe um merge. Para testar a IA num endereço público, promova `develop → stage`.
+
+O workflow **Validação para stage** roda em toda PR para `stage` e usa o Supabase local com dados de teste.
+Em caso de falha, baixe os artefatos da execução para consultar os logs e, quando disponíveis, as capturas e traces do navegador.
 
 Dia a dia:
 

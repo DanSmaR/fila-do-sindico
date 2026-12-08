@@ -65,7 +65,7 @@ p {
   flex: 1;
   font-size: var(--texto-md);
   font-weight: var(--peso-forte);
-  /* "Fila do Síndico" nunca quebra; quem cede espaço no celular é o nome da pessoa. */
+  /* "Sindicondo" nunca quebra; quem cede espaço no celular é o nome da pessoa. */
   white-space: nowrap;
 }
 

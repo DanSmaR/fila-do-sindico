@@ -86,7 +86,8 @@
 }
 
 .quadro-onde {
-  margin-top: var(--espaco-2);
+  margin-top: var(--espaco-1);
+  overflow-wrap: anywhere;
 }
 
 /* Descrição pode ter até 800 caracteres: o cartão mostra só o começo. */
@@ -124,8 +125,12 @@
   margin-top: var(--espaco-3);
 }
 
-/* Filtro por condomínio (SQUAD1-31), acima da lista. */
-.quadro-filtro {
+/* Filtros por condomínio (SQUAD1-31) e por prioridade (SQUAD1-103), acima da lista. No
+   celular, um embaixo do outro quando não cabem lado a lado. */
+.quadro-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco-2) var(--espaco-4);
   margin-bottom: var(--espaco-4);
 }
 
@@ -145,38 +150,18 @@
   font-size: var(--texto-sm);
 }
 
-.quadro-status select:disabled {
-  opacity: 0.6;
-  cursor: progress;
-}
-
-/* Botão Delegar do card (SQUAD1-76). */
-.quadro-delegar {
-  margin-top: var(--espaco-3);
-}
-
-/* Responsável e comentário do funcionário no card (SQUAD1-78). */
-.quadro-responsavel {
-  margin-top: var(--espaco-3);
-}
-
-.quadro-comentario {
-  margin-top: var(--espaco-3);
-  padding-top: var(--espaco-3);
-  border-top: var(--borda);
-}
-
-.quadro-comentario-texto {
-  display: -webkit-box;
-  margin-top: var(--espaco-1);
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  font-size: var(--texto-sm);
-  color: var(--cor-texto-secundario);
+.quadro-responsavel,
+.quadro-casos-parecidos {
+  margin-top: var(--espaco-2);
   overflow-wrap: anywhere;
-  white-space: pre-line;
+}
+
+.quadro-casos-parecidos {
+  display: block;
+}
+
+.quadro-casos-parecidos:empty {
+  margin: 0;
 }
 
 /* Prioridade no card (SQUAD1-64): motivo, seletor e ações em texto. */
@@ -221,20 +206,6 @@
 }
 
 /* Comentário aberto por inteiro ("Ver tudo") e aviso no status do card delegado. */
-.quadro-comentario-aberto {
-  display: block;
-  -webkit-line-clamp: none;
-  line-clamp: none;
-}
-
-.quadro-comentario .quadro-acao-texto {
-  margin-top: var(--espaco-1);
-}
-
-.quadro-aviso-status {
-  margin-top: var(--espaco-1);
-}
-
 .quadro-acao-texto {
   padding: 0;
   border: none;
@@ -265,4 +236,129 @@
 .quadro-prioridade select:disabled {
   opacity: 0.6;
   cursor: progress;
+}
+
+/* Seleção para agrupar (SQUAD1-128). */
+.quadro-etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espaco-2);
+}
+
+/* "N relatos": neutra, para não parecer uma prioridade. */
+.quadro-relatos {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espaco-1);
+  padding: 2px var(--espaco-2);
+  border: var(--borda);
+  border-radius: 4px;
+  background: var(--cor-superficie-apagada);
+  color: var(--cor-texto-secundario);
+  font-size: var(--texto-xs);
+  font-weight: var(--peso-forte);
+}
+
+.quadro-selecao {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-2);
+  min-height: var(--altura-controle);
+  margin: calc(var(--espaco-2) * -1) 0 var(--espaco-1);
+  font-size: var(--texto-sm);
+  font-weight: var(--peso-forte);
+  cursor: pointer;
+}
+
+.quadro-selecao input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: inherit;
+}
+
+.quadro-selecao-bloqueada {
+  color: var(--cor-texto-sutil);
+  font-weight: var(--peso-normal);
+  cursor: not-allowed;
+}
+
+.quadro-cartao-selecionado {
+  border-color: var(--cor-acao);
+  box-shadow: 0 0 0 1px var(--cor-acao);
+}
+
+/* Card do grupo recém-criado. */
+.quadro-cartao-destaque {
+  border-color: var(--cor-acao);
+  background: var(--cor-acao-suave);
+}
+
+/* Barra embaixo da tela, com 2 ou mais selecionadas. */
+.quadro-barra-agrupar {
+  position: sticky;
+  bottom: var(--espaco-4);
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-3);
+  margin-top: var(--espaco-4);
+  padding: var(--espaco-3) var(--espaco-4);
+  border: var(--borda);
+  border-radius: var(--raio);
+  background: var(--cor-superficie);
+  box-shadow: var(--sombra-flutuante);
+}
+
+.quadro-barra-texto {
+  flex: 1;
+  min-width: 0;
+}
+
+.quadro-barra-titulo {
+  margin: 0;
+  font-weight: var(--peso-forte);
+}
+
+.quadro-barra-principal {
+  margin: var(--espaco-1) 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .quadro-barra-agrupar .botao {
+    width: 100%;
+  }
+}
+
+/* Sugestão de funcionário e botão Enviar no card em Novo (SQUAD1-120). */
+.quadro-sugestao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-2);
+  flex-wrap: wrap;
+  margin-top: var(--espaco-3);
+  padding-top: var(--espaco-3);
+  border-top: var(--borda);
+}
+
+.quadro-sugestao-texto {
+  font-size: var(--texto-sm);
+  color: var(--cor-texto-secundario);
+  overflow-wrap: anywhere;
+}
+
+.quadro-sugestao-nome {
+  color: var(--cor-texto);
+  font-weight: var(--peso-forte);
+}
+
+.quadro-sugestao-enviar {
+  flex-shrink: 0;
 }

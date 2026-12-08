@@ -39,9 +39,15 @@ Na `develop`, o serviço roda só local.
   diferentes em stage e prod):
   - `PORT=8000`: a porta do uvicorn, para o Render saber para onde mandar as requisições.
   - `WEBHOOK_SECRET`: o mesmo valor cadastrado no Vault do Supabase do mesmo ambiente.
+  - `EVOLUTION_WEBHOOK_SECRET`: segredo configurado no webhook da Evolution API (`SQUAD1-107`) para validar `X-Webhook-Secret` no `POST /whatsapp`.
   - `SUPABASE_URL` e `SUPABASE_SECRET_KEY`: o projeto do Supabase do mesmo ambiente e a chave
     secreta dele (`sb_secret_...`), para ler a ocorrência e gravar a classificação.
   - `LLM_API_KEY`: chave da API da Gemini. Vazia, só as regras classificam.
+  - `ALERTA_ENVIAR`: `true` só na prod; na stage fica `false` (o alerta só é registrado como simulado).
+    `EVOLUTION_URL`, `EVOLUTION_API_KEY` e `EVOLUTION_INSTANCIA`: o endereço público da Evolution API, a chave e o nome da instância (SQUAD1-107).
+    `APP_URL`: o endereço do front do mesmo ambiente, para o link.
+  - `WHATSAPP_BOT_ENVIAR`: `true` só na prod; na stage fica `false` (a resposta do bot fica só no log).
+    `WHATSAPP_ESPERA_SEGUNDOS`: quanto o bot espera depois da última mensagem (padrão 4).
 - **Dorme depois de 15 minutos sem uso** e leva cerca de 1 minuto para voltar. Antes de uma
   demo, abra <https://fila-do-sindico-31lo.onrender.com/health> para acordá-lo.
 
@@ -60,6 +66,42 @@ O gatilho do banco chama `POST /webhook` a cada ocorrência nova (contrato na SQ
 
 Falhas ficam no log, e a ocorrência continua em "Aguardando triagem".
 
+### Alerta de urgente
+
+Quando a prioridade vira Urgente, o banco cria um alerta (SQUAD1-106) e chama `POST /alerta` com o `id` do alerta (SQUAD1-115).
+Regras em `docs/decisoes/2026-12-02-squad1-115-alerta-pela-evolution.md`.
+
+1. Mesmo `X-Webhook-Secret` do webhook.
+   Sem ele: **401**.
+   Responde **202** sem corpo, na hora.
+2. Em segundo plano, lê os dados pela função `dados_do_alerta`.
+   Alerta que já não está pendente é ignorado.
+3. Com `ALERTA_ENVIAR` falso (local e stage), registra **simulado** e nada sai.
+4. Na prod, manda pela Evolution API (`POST /message/sendText/<instância>`) uma mensagem para cada síndico ativo com celular:
+
+   ```
+   *Urgente · Edifício Jacarandá*
+   Cheiro forte de gás no corredor do 3º andar
+   Relatado por Juliana Costa · há 5 min
+   Abrir no Sindicondo: <APP_URL>/quadro?ocorrencia=<id>
+   ```
+
+   Do morador, só o nome.
+   O celular vai só com dígitos: `55`, DDD e o 9º dígito.
+5. Antes de enviar, reserva o alerta no banco (`reservar_alerta`): `pendente` vira `enviando` e as mensagens entram na conta do dia de uma vez.
+   Aviso repetido não reenvia.
+   Limites, para o chip não ser banido: uma mensagem a cada 3 segundos (um alerta por vez, no máximo 60 s de espera pela vez) e 50 por dia.
+   Passou do limite, o alerta fica como **falha**, com o motivo.
+6. Registra **enviado** ou **falha** pela função `registrar_alerta`, com o código HTTP do erro, nunca o número nem o texto.
+   Número sem WhatsApp (a Evolution responde 400 com `exists: false`) fica como falha `NumeroSemWhatsApp`.
+   A falha não afeta a ocorrência.
+
+Nome, título e condomínio entram numa linha só, sem links, sem formatação do WhatsApp e com tamanho limitado.
+Sem título curto, o alerta diz "Nova ocorrência urgente", nunca o relato.
+O serviço roda com um processo só: não use `--workers` nem `WEB_CONCURRENCY`.
+
+Os testes não chamam a Evolution: usam um `httpx.MockTransport` e um relógio falso.
+
 ### Classificar pendentes
 
 Rede de segurança para quando o aviso se perde (ai-service fora do ar, reinício no meio da
@@ -71,6 +113,40 @@ classificação, Vault sem configuração). Ao abrir o painel, o front chama a f
 3. Em segundo plano: lista até **20** ocorrências com `urgencia_atual` vazia, das mais antigas
    para as mais novas (as que o gestor classificou à mão já ficam de fora), e passa cada uma
    pelo mesmo caminho do webhook. Se uma rodada já está em andamento, a nova não começa.
+4. Depois, com `LLM_API_KEY`, gera até **20** embeddings que faltam (veja "Embedding").
+
+### Embedding
+
+Para os casos parecidos (SQUAD1-116, história SQUAD1-98).
+Regras em `docs/decisoes/2026-12-02-squad1-116-embeddings.md`.
+
+- **Ao registrar:** depois de gravar a classificação, o webhook gera o embedding de "Local" e "Problema" (o relato).
+  Nada de quem relatou.
+- **Ao concluir:** o gatilho `embedding_ao_concluir` chama `POST /embedding` com `{id}` (mesmo segredo, **202**).
+  O embedding é gerado de novo, agora com "O que foi feito" (o comentário da delegação concluída, sem e-mail, CPF, telefone e número de unidade).
+  O gatilho avisa no máximo uma vez a cada 10 minutos por ocorrência.
+- **Falha:** fica no log, com o código HTTP quando vem do banco, e a ocorrência segue normal.
+  O "classificar pendentes" gera depois o que faltou, inclusive os casos da demo, que já nascem concluídos: o banco passa a chamá-lo também quando falta embedding.
+- Modelo `gemini-embedding-001` (`LLM_MODELO_EMBEDDING`), 768 dimensões, vetor normalizado.
+  Sem `LLM_API_KEY`, nada é gerado.
+- Lê o texto por `dados_do_embedding` e grava por `gravar_embedding_ocorrencia`; a tabela, a gravação e a busca são da SQUAD1-108.
+
+### Recebimento do WhatsApp (Evolution API)
+
+Rota `POST /whatsapp` que prepara o recebimento de mensagens para a S4.1 (`SQUAD1-102`, usando Evolution API conforme `SQUAD1-146`).
+Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
+
+1. Na Evolution API (conectada ao `stage`), o webhook de eventos `messages.upsert` aponta para `<URL do ai-service no Render>/whatsapp` (`POST`) enviando o cabeçalho `X-Webhook-Secret`.
+2. O serviço confere `X-Webhook-Secret` contra `EVOLUTION_WEBHOOK_SECRET`. Segredo ausente ou inválido: **401**.
+3. Ignora eventos que não sejam mensagens recebidas, mensagens do próprio chip (`fromMe: true`) e grupos/transmissões (`@g.us`, `@broadcast`).
+4. Extrai e normaliza o remetente brasileiro com o 9º dígito (`+55` + DDD + `9` + 8 dígitos), tratando tanto `@s.whatsapp.net` quanto o formato novo `@lid` (`remoteJidAlt` / `senderPn`), no mesmo padrão de `S3.1` e `S3.3`.
+5. Registra em log apenas metadados seguros (`id`, celular mascarado, tamanho do texto e tipo de mídia) e devolve **202** na hora.
+6. A mensagem com celular e texto vai para o ritmo do bot (`app/ritmo.py`, `SQUAD1-143`): repetida (mesmo `id`) ou com mais de 2 minutos é ignorada.
+   O bot espera `WHATSAPP_ESPERA_SEGUNDOS` depois da última mensagem do mesmo celular e responde uma vez só, com todas juntas.
+   O envio divide a vez com o alerta: no mínimo 3 s entre mensagens do chip.
+   Com `WHATSAPP_BOT_ENVIAR` falso (local e stage), a resposta fica só no log.
+   Até o agente do bot (`SQUAD1-141`) existir, não há resposta: o log mostra quantas mensagens foram juntadas.
+7. Antes de qualquer demo, chame `GET /health` para acordar o serviço no plano Free do Render.
 
 ## Classificação
 
@@ -94,6 +170,11 @@ O `classificar()` (`app/classifier.py`) segue a proposta "System 1 + System 2" d
    fora, e fica a frase da regra ou da trava. Resposta vazia ou longa demais: pede de novo uma
    vez. Com erro ou demora de mais de cerca de 8 s, fica o motivo padrão ("Classificada como
    Alta pela IA.").
+5. **Título curto** (SQUAD1-113): na mesma chamada do System 2, a Gemini escreve um título de até 60 caracteres, com o problema e onde ele está ("Cheiro de gás no corredor do 3º andar"), com as mesmas regras de dados pessoais da frase.
+   Título longo é cortado em 60 caracteres e não invalida a frase.
+   Quando ela não escreve (as regras decidiram, a chamada falhou ou o título veio vazio), o título são as primeiras palavras do relato, cortadas entre palavras e com "…" (`app/titulo.py`).
+   Os dois caminhos tiram e-mails, telefones, CPF e números de apartamento, unidade, casa, sala, loja ou cobertura; nomes de pessoas e o número da unidade sem a palavra antes ("no 302") só a instrução da IA evita.
+   O título fica em `ResultadoClassificacao.titulo`, fora do contrato do `POST /classificar`, e vai para o banco quando a SQUAD1-105 criar onde guardá-lo.
 
 O que vai para o banco:
 
@@ -107,6 +188,8 @@ com as regras. A chave sai do [Google AI Studio](https://aistudio.google.com) e 
 `.env` ou no painel do Render. Opcionais: `LLM_MODELO_DECISAO` (padrão `gemini-decision-1`),
 `LLM_TIMEOUT_SEGUNDOS` (padrão `3`), `LLM_MODELO_JUSTIFICATIVA` (padrão `gemini-3.5-flash-lite`) e
 `LLM_TIMEOUT_JUSTIFICATIVA_SEGUNDOS` (padrão `8`).
+Para o embedding (SQUAD1-116), também opcionais: `LLM_MODELO_EMBEDDING` (padrão `gemini-embedding-001`) e `LLM_TIMEOUT_EMBEDDING_SEGUNDOS` (padrão `10`).
+Sem a chave, também não há embedding.
 
 Nenhum teste chama a Gemini: o `tests/conftest.py` esvazia a chave e liga
 `ALLOW_MODEL_REQUESTS = False` do Pydantic AI. Os testes do Decision 1 usam um cliente dublê, e
@@ -122,29 +205,61 @@ os da justificativa usam `TestModel` e `FunctionModel`.
    uv run python -c "from app.justificativa import justificar; print(justificar('Infiltração no teto do banheiro, pingando no quarto', 'Bloco B, 302', 'alta'))"
    ```
 
-3. A classificação inteira: suba o serviço (`uv run uvicorn app.main:app --reload --port 8000`)
-   e chame
+3. A classificação inteira: suba o serviço (`uv run uvicorn app.main:app --reload --port 8000`) e chame com o mesmo segredo do webhook (o `WEBHOOK_SECRET` do `.env`).
+   Sem ele, a rota responde **401**: aberta, qualquer pessoa gastaria a cota da Gemini (SQUAD1-125).
 
    ```bash
    curl -s localhost:8000/classificar -H 'Content-Type: application/json' \
+     -H "X-Webhook-Secret: $WEBHOOK_SECRET" \
      -d '{"descricao": "Cheiro forte de gás no corredor", "local": "Bloco A, 3º andar"}'
    ```
 
    O campo `justificativa` traz a frase da Gemini. Se vier o motivo padrão, o log do uvicorn
    mostra "Justificativa falhou (...)", com o código HTTP e o status do Google (ex.: `404 NOT_FOUND`).
 
+## Sugestão de funcionário
+
+Logo depois de gravar a classificação (pelo webhook ou pelo "classificar pendentes"), o serviço sugere quem do condomínio resolve a ocorrência (SQUAD1-119).
+Regras em `docs/decisoes/2026-12-02-squad1-119-sugestao-de-funcionario-no-ai-service.md`.
+
+1. Lê pela função `dados_da_sugestao` o status, a categoria gravada e os funcionários ativos do condomínio, com as tarefas abertas de cada um.
+   Fora de Novo, não sugere.
+2. A categoria diz que tipo de função serve: zelador ou manutenção para hidráulica, elétrica, estrutura e elevador; porteiro ou zelador para segurança; auxiliar de limpeza ou zelador para limpeza.
+   Convivência e "outros" ficam com o síndico, sem funcionário.
+3. Como a função é texto livre, a Gemini (`LLM_MODELO_JUSTIFICATIVA`) diz quais funções do condomínio servem, pelo sentido.
+   Sem `LLM_API_KEY`, com erro ou demora, uma regra por palavra decide ("Zeladora", "Manutenção predial", "Eletricista" etc.).
+4. Entre os que servem, fica quem tem menos tarefas abertas; no empate, o nome em ordem alfabética.
+   Ninguém servindo, grava a sugestão sem funcionário, com o motivo.
+5. Grava pela `gravar_sugestao_funcionario`.
+   Se a sugestão falhar, a classificação continua gravada e o erro fica no log.
+
+Para conferir no banco local:
+
+```sql
+select o.descricao, o.categoria_atual, f.nome, f.funcao, s.motivo
+from public.sugestoes_funcionario s
+join public.ocorrencias o on o.id = s.ocorrencia_id
+left join public.funcionarios f on f.id = s.funcionario_id
+order by s.created_at desc;
+```
+
 ## Estrutura
 
-- `app/main.py`: rotas (`GET /health`, `POST /classificar`)
-- `app/webhook.py`: `POST /webhook`, o aviso do banco
-- `app/pendentes.py`: `POST /classificar-pendentes`, a rede de segurança do webhook
+- `app/alerta.py`: `POST /alerta`, o alerta de urgente pelo WhatsApp (veja "Alerta de urgente")
+- `app/main.py`: rotas (`GET /health` e `POST /classificar`, este com o mesmo segredo do webhook)
+- `app/webhook.py`: `POST /webhook`, o aviso do banco, e `POST /embedding`, o aviso da conclusão
+- `app/pendentes.py`: `POST /classificar-pendentes`, a rede de segurança do webhook e dos embeddings
 - `app/banco.py`: leitura e listagem das ocorrências e gravação da classificação pela API do Supabase
 - `app/contrato.py`: urgências e categorias, com a descrição de cada uma (fonte única)
 - `app/schemas.py`: contratos de entrada e saída (urgência, categoria, justificativa, origem)
 - `app/classifier.py`: orquestração da classificação e as regras de reserva
 - `app/decisao.py`: System 1, a chamada ao Gemini Decision 1
-- `app/justificativa.py`: System 2, a frase da justificativa (Pydantic AI + Gemini 3.5 Flash Lite)
+- `app/embedding.py`: embedding da ocorrência para os casos parecidos (veja "Embedding")
+- `app/justificativa.py`: System 2, a frase da justificativa e o título curto (Pydantic AI + Gemini 3.5 Flash Lite)
+- `app/sugestao.py`: sugestão de funcionário com motivo, logo depois da classificação (veja "Sugestão de funcionário")
+- `app/titulo.py`: título pelas primeiras palavras do relato e a limpeza de dados pessoais do título
 - `app/trava.py`: trava de palavras de risco (força urgência `urgente`)
+- `app/whatsapp.py`: recebimento e registro das mensagens do WhatsApp enviadas pela Evolution API (`POST /whatsapp`)
 - `app/config.py`: variáveis de ambiente
 - `scripts/`: avaliação da classificação contra o gabarito (`avaliar_gabarito.py` e `metricas.py`)
 - `tests/gabarito/`: o gabarito de relatos rotulados e os resultados das rodadas (veja o README de lá)

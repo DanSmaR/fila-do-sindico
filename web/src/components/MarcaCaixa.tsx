@@ -7,7 +7,7 @@ export function MarcaCaixa() {
       <span className="topo-marca-icone">
         <Building2 size={20} aria-hidden />
       </span>
-      Fila do Síndico
+      Sindicondo
     </div>
   )
 }

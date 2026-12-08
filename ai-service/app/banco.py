@@ -1,10 +1,15 @@
 """Acesso ao banco pela API REST do Supabase, com a chave secreta (papel service_role).
 
-Só o que o webhook e o "classificar pendentes" precisam: ler e listar as ocorrências e gravar
-a classificação pela função gravar_classificacao (migração 20261124035604_classificacao_ia.sql).
+Só o que o webhook, o "classificar pendentes" e o alerta precisam: ler e listar as ocorrências,
+gravar a classificação pela função gravar_classificacao (migração
+20261124035604_classificacao_ia.sql), a sugestão de funcionário pelas funções dados_da_sugestao
+e gravar_sugestao_funcionario, o embedding pelas funções dados_do_embedding,
+gravar_embedding_ocorrencia e ocorrencias_sem_embedding (SQUAD1-116 e SQUAD1-108), e ler e
+registrar o alerta de urgente (SQUAD1-115 e 106).
 """
 
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import httpx
@@ -13,6 +18,8 @@ from app.config import settings
 from app.schemas import Classificacao
 
 TEMPO_LIMITE_SEGUNDOS = 10.0
+# O aviso do gatilho espera até 90 s: antes de 2 minutos, a ocorrência ainda pode estar a caminho.
+IDADE_MINIMA_PENDENTE = timedelta(minutes=2)
 
 
 # Os testes trocam por um httpx.MockTransport; em produção fica None (rede de verdade).
@@ -96,20 +103,182 @@ def gravar_classificacao(
         resposta.raise_for_status()
 
 
+@dataclass(frozen=True)
+class DadosDaSugestao:
+    status: str
+    categoria: str | None
+    # Só os ativos do condomínio da ocorrência: id, nome, funcao e tarefas_abertas.
+    funcionarios: list[dict]
+
+
+def buscar_dados_da_sugestao(ocorrencia_id: UUID) -> DadosDaSugestao | None:
+    """Status, categoria e funcionários pela função dados_da_sugestao (SQUAD1-119)."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/dados_da_sugestao", json={"p_ocorrencia_id": str(ocorrencia_id)}
+        )
+        resposta.raise_for_status()
+        dados = resposta.json()
+    if not dados:
+        return None
+    return DadosDaSugestao(
+        status=dados["status"],
+        categoria=dados["categoria"],
+        funcionarios=dados["funcionarios"],
+    )
+
+
+def gravar_sugestao(ocorrencia_id: UUID, funcionario_id: UUID | None, motivo: str) -> None:
+    """Grava pela função do banco (SQUAD1-110), que só aceita a ocorrência em Novo."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/gravar_sugestao_funcionario",
+            json={
+                "p_ocorrencia_id": str(ocorrencia_id),
+                "p_funcionario_id": None if funcionario_id is None else str(funcionario_id),
+                "p_motivo": motivo,
+            },
+        )
+        resposta.raise_for_status()
+
+
 def listar_pendentes(limite: int) -> list[UUID]:
     """Ocorrências sem prioridade, das mais antigas para as mais novas.
 
-    urgencia_atual nula já pula as que o gestor classificou à mão (SQUAD1-80).
+    urgencia_atual nula já pula as que o gestor classificou à mão (SQUAD1-80). As de menos de 2
+    minutos ficam de fora: o webhook ainda pode estar classificando, e pegá-las agora
+    classificaria a mesma ocorrência duas vezes (mesma regra de classificar_pendentes no banco).
     """
+    limite_de_idade = datetime.now(UTC) - IDADE_MINIMA_PENDENTE
     with _cliente() as cliente:
         resposta = cliente.get(
             "/ocorrencias",
             params={
                 "select": "id",
                 "urgencia_atual": "is.null",
+                "created_at": f"lt.{limite_de_idade.isoformat()}",
                 "order": "created_at.asc",
                 "limit": limite,
             },
         )
         resposta.raise_for_status()
         return [UUID(linha["id"]) for linha in resposta.json()]
+
+
+@dataclass(frozen=True)
+class DadosDoEmbedding:
+    status: str
+    descricao: str
+    local: str | None
+    # Comentário da última delegação concluída; nulo se não houve.
+    comentario: str | None
+
+
+def buscar_dados_do_embedding(ocorrencia_id: UUID) -> DadosDoEmbedding | None:
+    """Texto da ocorrência pela função dados_do_embedding (SQUAD1-116)."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/dados_do_embedding", json={"p_ocorrencia_id": str(ocorrencia_id)}
+        )
+        resposta.raise_for_status()
+        dados = resposta.json()
+    if not dados:
+        return None
+    return DadosDoEmbedding(
+        status=dados["status"],
+        descricao=dados["descricao"],
+        local=dados["local"],
+        comentario=dados["comentario"],
+    )
+
+
+def gravar_embedding(
+    ocorrencia_id: UUID, vetor: list[float], modelo: str, com_conclusao: bool
+) -> None:
+    """Grava pela função gravar_embedding_ocorrencia (SQUAD1-108). Repetir substitui."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/gravar_embedding_ocorrencia",
+            json={
+                "p_ocorrencia_id": str(ocorrencia_id),
+                "p_embedding": vetor,
+                "p_modelo": modelo,
+                "p_com_conclusao": com_conclusao,
+            },
+        )
+        resposta.raise_for_status()
+
+
+def listar_sem_embedding(limite: int) -> list[UUID]:
+    """Ocorrências sem embedding ou concluídas com o embedding sem a conclusão (SQUAD1-108)."""
+    with _cliente() as cliente:
+        resposta = cliente.post("/rpc/ocorrencias_sem_embedding", json={"p_limite": limite})
+        resposta.raise_for_status()
+        return [UUID(valor) for valor in resposta.json()]
+
+
+@dataclass(frozen=True)
+class DadosDoAlerta:
+    situacao: str
+    ocorrencia_id: UUID
+    nome_condominio: str
+    # Título curto (SQUAD1-105/113). Nulo sem ele: o alerta usa um texto fixo, nunca o relato.
+    titulo: str | None
+    # Só o nome de quem relatou; nulo se não houver.
+    relatado_por: str | None
+    registrado_em: datetime
+    # Celular dos síndicos ativos do condomínio (SQUAD1-104).
+    celulares: list[str]
+    # Mensagens enviadas hoje por todos os alertas, para o limite diário do sandbox.
+    mensagens_hoje: int
+
+
+def buscar_dados_do_alerta(alerta_id: UUID) -> DadosDoAlerta | None:
+    """Dados do alerta pela função dados_do_alerta (SQUAD1-106)."""
+    with _cliente() as cliente:
+        resposta = cliente.post("/rpc/dados_do_alerta", json={"p_alerta_id": str(alerta_id)})
+        resposta.raise_for_status()
+        dados = resposta.json()
+    if not dados:
+        return None
+    return DadosDoAlerta(
+        situacao=dados["situacao"],
+        ocorrencia_id=UUID(dados["ocorrencia_id"]),
+        nome_condominio=dados["nome_condominio"],
+        titulo=dados.get("titulo"),
+        relatado_por=dados["relatado_por"],
+        registrado_em=datetime.fromisoformat(dados["registrado_em"]),
+        celulares=list(dados["celulares"] or []),
+        mensagens_hoje=int(dados["mensagens_hoje"]),
+    )
+
+
+def registrar_alerta(alerta_id: UUID, situacao: str, detalhe: str, mensagens: int) -> None:
+    """Grava enviado, simulado ou falha pela função registrar_alerta (SQUAD1-106)."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/registrar_alerta",
+            json={
+                "p_alerta_id": str(alerta_id),
+                "p_situacao": situacao,
+                "p_detalhe": detalhe,
+                "p_mensagens": mensagens,
+            },
+        )
+        resposta.raise_for_status()
+
+
+def reservar_alerta(alerta_id: UUID, mensagens: int, limite_do_dia: int) -> str:
+    """Pela função reservar_alerta (SQUAD1-106): "ok", "ocupado" (já não estava pendente) ou
+    "limite" (as mensagens passariam do limite do dia). Atômica no banco."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/reservar_alerta",
+            json={
+                "p_alerta_id": str(alerta_id),
+                "p_mensagens": mensagens,
+                "p_limite_do_dia": limite_do_dia,
+            },
+        )
+        resposta.raise_for_status()
+        return str(resposta.json())

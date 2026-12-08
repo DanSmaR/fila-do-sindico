@@ -14,7 +14,7 @@ export function Topo() {
         <span className="topo-marca-icone">
           <Building2 size={20} aria-hidden />
         </span>
-        Fila do Síndico
+        Sindicondo
       </div>
       <span className="subtitulo">{profile?.nome}</span>
       {profile?.role === 'gestor' && (

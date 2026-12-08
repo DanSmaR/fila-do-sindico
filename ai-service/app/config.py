@@ -28,6 +28,29 @@ class Settings(BaseSettings):
     # novas (404), e os Flash 3.x sem "lite" passaram de 8 s nos testes de 26/11 (SQUAD1-93).
     llm_modelo_justificativa: str = "gemini-3.5-flash-lite"
     llm_timeout_justificativa_segundos: float = 8.0
+    # Modelo do embedding dos casos parecidos (SQUAD1-116). O tamanho do vetor (768) é fixo no
+    # código porque precisa ser igual ao da coluna da SQUAD1-108.
+    llm_modelo_embedding: str = "gemini-embedding-001"
+    llm_timeout_embedding_segundos: float = 10.0
+    # Segredo compartilhado do webhook da Evolution API (SQUAD1-102 / SQUAD1-107). Valida o
+    # cabeçalho X-Webhook-Secret em POST /whatsapp; vazio, a rota recusa toda chamada.
+    evolution_webhook_secret: str = ""
+    # Ritmo do bot (SQUAD1-143): quantos segundos esperar depois da última mensagem antes de
+    # responder, e se a resposta sai de verdade. Falso em local e stage, como o alerta: a
+    # resposta fica só no log.
+    whatsapp_espera_segundos: float = 4.0
+    whatsapp_bot_enviar: bool = False
+
+    # Alerta de urgente pelo WhatsApp (SQUAD1-115). Falso em local e stage: o alerta só fica
+    # registrado como simulado. Só o Render da prod liga, para o chip mandar pouco.
+    alerta_enviar: bool = False
+    # Evolution API (SQUAD1-107 e SQUAD1-146): endereço público (sem barra no fim), a chave da
+    # instância e o nome da instância. Ficam só nas variáveis do Render, nunca no código.
+    evolution_url: str = ""
+    evolution_api_key: str = ""
+    evolution_instancia: str = ""
+    # Endereço do front, para o link da ocorrência no alerta (sem barra no fim).
+    app_url: str = "http://localhost:5173"
 
 
 settings = Settings()

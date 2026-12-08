@@ -4,6 +4,9 @@ Contrato com a SQUAD1-59: cabeçalho X-Webhook-Secret e corpo {id, descricao, lo
 Responde 202 na hora e classifica em segundo plano. Só o id do corpo é usado: a descrição e
 o local vêm do banco, para ninguém conseguir mudar a prioridade de uma ocorrência mandando
 outro texto.
+
+Depois da classificação, gera o embedding da ocorrência (SQUAD1-116). O POST /embedding é o
+aviso do gatilho embedding_ao_concluir: gera o embedding de novo, com o comentário de conclusão.
 """
 
 import hmac
@@ -17,7 +20,9 @@ from pydantic import BaseModel
 from app import banco
 from app.classifier import classificar
 from app.config import settings
+from app.embedding import atualizar_sem_derrubar
 from app.schemas import OcorrenciaEntrada
+from app.sugestao import sugerir_e_gravar
 
 logger = logging.getLogger(__name__)
 
@@ -52,17 +57,28 @@ def classificar_e_gravar(ocorrencia_id: UUID) -> None:
             logger.warning("Ocorrência %s não encontrada no banco.", ocorrencia_id)
             return
         if ocorrencia.ja_classificada:
-            logger.info("Ocorrência %s já classificada: nada a fazer.", ocorrencia_id)
-            return
-        resultado = classificar(
-            OcorrenciaEntrada(descricao=ocorrencia.descricao, local=ocorrencia.local)
-        )
-        banco.gravar_classificacao(
-            ocorrencia_id, resultado.classificacao, resultado.origem, resultado.modelo_versao
-        )
-        logger.info("Ocorrência %s classificada e gravada.", ocorrencia_id)
+            logger.info(
+                "Ocorrência %s já classificada: pulando classificação e seguindo para sugestão.",
+                ocorrencia_id,
+            )
+        else:
+            resultado = classificar(
+                OcorrenciaEntrada(descricao=ocorrencia.descricao, local=ocorrencia.local)
+            )
+            banco.gravar_classificacao(
+                ocorrencia_id, resultado.classificacao, resultado.origem, resultado.modelo_versao
+            )
+            logger.info("Ocorrência %s classificada e gravada.", ocorrencia_id)
     except Exception:
         logger.exception("Falha ao classificar a ocorrência %s.", ocorrencia_id)
+        return
+    # A sugestão de funcionário (SQUAD1-119) falha sozinha: a prioridade já está gravada.
+    try:
+        sugerir_e_gravar(ocorrencia_id)
+    except Exception:
+        logger.exception("Falha ao sugerir funcionário para a ocorrência %s.", ocorrencia_id)
+    # O embedding (SQUAD1-116) também falha sozinho.
+    atualizar_sem_derrubar(ocorrencia_id)
 
 
 @router.post(
@@ -73,4 +89,16 @@ def classificar_e_gravar(ocorrencia_id: UUID) -> None:
 )
 def receber_aviso(aviso: AvisoOcorrencia, tarefas: BackgroundTasks) -> Response:
     tarefas.add_task(classificar_e_gravar, aviso.id)
+    return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.post(
+    "/embedding",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_class=Response,
+    dependencies=[Depends(conferir_segredo)],
+)
+def receber_conclusao(aviso: AvisoOcorrencia, tarefas: BackgroundTasks) -> Response:
+    """Aviso do gatilho embedding_ao_concluir (SQUAD1-116). Só o id do corpo é usado."""
+    tarefas.add_task(atualizar_sem_derrubar, aviso.id)
     return Response(status_code=status.HTTP_202_ACCEPTED)
