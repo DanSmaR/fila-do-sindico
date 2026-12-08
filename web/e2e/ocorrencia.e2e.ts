@@ -48,7 +48,11 @@ test('morador cadastra ocorrência e acompanha o status atualizado pelo gestor',
 
     await gestor.reload()
     const cartao = gestor.getByRole('listitem').filter({ hasText: local })
-    await cartao.getByLabel('Status', { exact: true }).selectOption('em_andamento')
+    await cartao.getByRole('link').click()
+    const janela = gestor.getByRole('dialog')
+    await janela.getByRole('combobox', { name: 'Mudar status' }).selectOption('em_andamento')
+    await expect(janela.getByRole('definition').filter({ hasText: /^Em andamento$/ })).toBeVisible()
+    await janela.getByRole('button', { name: 'Fechar ocorrência' }).click()
     await expect(gestor.getByRole('region', { name: 'Em andamento' })
       .getByText(local, { exact: false })).toBeVisible()
 
