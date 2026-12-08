@@ -46,6 +46,8 @@ Na `develop`, o serviço roda só local.
   - `ALERTA_ENVIAR`: `true` só na prod; na stage fica `false` (o alerta só é registrado como simulado).
     `EVOLUTION_URL`, `EVOLUTION_API_KEY` e `EVOLUTION_INSTANCIA`: o endereço público da Evolution API, a chave e o nome da instância (SQUAD1-107).
     `APP_URL`: o endereço do front do mesmo ambiente, para o link.
+  - `WHATSAPP_BOT_ENVIAR`: `true` só na prod; na stage fica `false` (a resposta do bot fica só no log).
+    `WHATSAPP_ESPERA_SEGUNDOS`: quanto o bot espera depois da última mensagem (padrão 4).
 - **Dorme depois de 15 minutos sem uso** e leva cerca de 1 minuto para voltar. Antes de uma
   demo, abra <https://fila-do-sindico-31lo.onrender.com/health> para acordá-lo.
 
@@ -138,8 +140,13 @@ Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
 2. O serviço confere `X-Webhook-Secret` contra `EVOLUTION_WEBHOOK_SECRET`. Segredo ausente ou inválido: **401**.
 3. Ignora eventos que não sejam mensagens recebidas, mensagens do próprio chip (`fromMe: true`) e grupos/transmissões (`@g.us`, `@broadcast`).
 4. Extrai e normaliza o remetente brasileiro com o 9º dígito (`+55` + DDD + `9` + 8 dígitos), tratando tanto `@s.whatsapp.net` quanto o formato novo `@lid` (`remoteJidAlt` / `senderPn`), no mesmo padrão de `S3.1` e `S3.3`.
-5. Registra em log apenas metadados seguros (`id`, celular mascarado, tamanho do texto e tipo de mídia) e devolve **202** na hora, sem responder no WhatsApp ainda.
-6. Antes de qualquer demo, chame `GET /health` para acordar o serviço no plano Free do Render.
+5. Registra em log apenas metadados seguros (`id`, celular mascarado, tamanho do texto e tipo de mídia) e devolve **202** na hora.
+6. A mensagem com celular e texto vai para o ritmo do bot (`app/ritmo.py`, `SQUAD1-143`): repetida (mesmo `id`) ou com mais de 2 minutos é ignorada.
+   O bot espera `WHATSAPP_ESPERA_SEGUNDOS` depois da última mensagem do mesmo celular e responde uma vez só, com todas juntas.
+   O envio divide a vez com o alerta: no mínimo 3 s entre mensagens do chip.
+   Com `WHATSAPP_BOT_ENVIAR` falso (local e stage), a resposta fica só no log.
+   Até o agente do bot (`SQUAD1-141`) existir, não há resposta: o log mostra quantas mensagens foram juntadas.
+7. Antes de qualquer demo, chame `GET /health` para acordar o serviço no plano Free do Render.
 
 ## Classificação
 

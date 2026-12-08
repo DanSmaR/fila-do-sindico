@@ -4,6 +4,9 @@ Autentica a chamada pelo segredo do webhook (EVOLUTION_WEBHOOK_SECRET em X-Webho
 ignora eventos de outros tipos, mensagens enviadas pelo próprio chip (fromMe) e grupos, extrai e
 normaliza o celular brasileiro com o 9º dígito (incluindo o formato novo @lid quando vem com
 remoteJidAlt/senderPn), registra metadados seguros em log e responde 202 na hora.
+
+A mensagem com celular e texto segue para o ritmo do bot (SQUAD1-143), que ignora a repetida ou
+antiga, espera a pessoa terminar e responde depois.
 """
 
 import hmac
@@ -16,6 +19,7 @@ from urllib.parse import unquote
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 
 from app.config import settings
+from app.ritmo import ritmo
 
 logger = logging.getLogger(__name__)
 
@@ -222,4 +226,23 @@ async def receber_mensagem_whatsapp(request: Request) -> Response:
         len(mensagem.texto),
         mensagem.midia,
     )
+
+    if mensagem.celular and mensagem.texto.strip():
+        ritmo.receber(
+            mensagem.celular,
+            mensagem.texto,
+            mensagem.message_id,
+            _horario_da_mensagem(dados),
+        )
     return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+def _horario_da_mensagem(dados: dict[str, Any]) -> float | None:
+    """messageTimestamp da Evolution (segundos desde 1970), ou None se não vier."""
+    valor = dados.get("messageTimestamp")
+    if isinstance(valor, dict):  # alguns formatos mandam {"low": ..., "high": ...}
+        valor = valor.get("low")
+    try:
+        return float(valor) if valor else None
+    except (TypeError, ValueError):
+        return None
