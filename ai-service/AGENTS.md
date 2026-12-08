@@ -19,6 +19,7 @@ uv add <pacote>          # nunca pip install
 - `app/webhook.py` — `POST /webhook`: aviso do gatilho do banco (segredo, 202, classificação e embedding em segundo plano); `POST /embedding`: aviso da conclusão (SQUAD1-116)
 - `app/whatsapp.py` — `POST /whatsapp`: recebe mensagens do WhatsApp pela Evolution API (valida `X-Webhook-Secret`, ignora próprio chip e grupos, trata `@s.whatsapp.net`/`@lid` com 9º dígito e registra em log; SQUAD1-102)
 - `app/pendentes.py` — `POST /classificar-pendentes`: rede de segurança do webhook (até 20 ocorrências sem prioridade e até 20 sem embedding por chamada, em segundo plano)
+- `app/bot_ferramentas.py` — ferramentas do bot no WhatsApp (`identificar_morador`, `abrir_chamado`, `registrar_emergencia`, `atualizar_chamado`, `consultar_chamados`, `registrar_mensagem_conversa`; SQUAD1-142)
 - `app/banco.py` — API REST do Supabase com a chave secreta (ler a ocorrência, chamar
   `gravar_classificacao`)
 - `app/schemas.py` — contratos Pydantic de entrada e saída
