@@ -35,6 +35,11 @@ class Settings(BaseSettings):
     # Segredo compartilhado do webhook da Evolution API (SQUAD1-102 / SQUAD1-107). Valida o
     # cabeçalho X-Webhook-Secret em POST /whatsapp; vazio, a rota recusa toda chamada.
     evolution_webhook_secret: str = ""
+    # Ritmo do bot (SQUAD1-143): quantos segundos esperar depois da última mensagem antes de
+    # responder, e se a resposta sai de verdade. Falso em local e stage, como o alerta: a
+    # resposta fica só no log.
+    whatsapp_espera_segundos: float = 4.0
+    whatsapp_bot_enviar: bool = False
 
     # Alerta de urgente pelo WhatsApp (SQUAD1-115). Falso em local e stage: o alerta só fica
     # registrado como simulado. Só o Render da prod liga, para o chip mandar pouco.

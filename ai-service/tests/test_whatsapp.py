@@ -3,6 +3,7 @@ import logging
 import pytest
 from fastapi.testclient import TestClient
 
+from app import whatsapp
 from app.config import settings
 from app.main import app
 from app.whatsapp import (
@@ -19,6 +20,24 @@ client = TestClient(app)
 @pytest.fixture(autouse=True)
 def configuracao(monkeypatch):
     monkeypatch.setattr(settings, "evolution_webhook_secret", SEGREDO_EVOLUTION)
+
+
+class RitmoFalso:
+    """Guarda o que a rota entregaria ao ritmo do bot (SQUAD1-143), sem esperar nem responder."""
+
+    def __init__(self) -> None:
+        self.recebidas: list[tuple[str, str, str, float | None]] = []
+
+    def receber(self, celular: str, texto: str, message_id: str, enviada_em: float | None) -> bool:
+        self.recebidas.append((celular, texto, message_id, enviada_em))
+        return True
+
+
+@pytest.fixture(autouse=True)
+def ritmo_falso(monkeypatch) -> RitmoFalso:
+    falso = RitmoFalso()
+    monkeypatch.setattr(whatsapp, "ritmo", falso)
+    return falso
 
 
 def evento_evolution(
@@ -238,3 +257,36 @@ def test_extrai_tipos_de_mensagem_evolution(caplog, mensagem: dict, texto_len: i
 
 def test_health_continua_ok():
     assert client.get("/health").json() == {"status": "ok"}
+
+
+# --- Entrega ao ritmo do bot (SQUAD1-143) -------------------------------------
+
+
+def test_mensagem_com_texto_vai_para_o_ritmo_com_id_e_horario(ritmo_falso):
+    payload = evento_evolution(message_id="MSG_RITMO")
+    payload["data"]["messageTimestamp"] = 1765170000
+
+    assert enviar_evolution(payload).status_code == 202
+    assert ritmo_falso.recebidas == [
+        ("+5511999998888", "Portão da garagem quebrou", "MSG_RITMO", 1765170000.0)
+    ]
+
+
+def test_sem_horario_vai_para_o_ritmo_com_none(ritmo_falso):
+    assert enviar_evolution(evento_evolution()).status_code == 202
+    assert ritmo_falso.recebidas[0][3] is None
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        evento_evolution(from_me=True),
+        evento_evolution(remote_jid="120363000000000000@g.us"),
+        evento_evolution(message={}),
+        evento_evolution(message={"conversation": "   "}),
+        evento_evolution(remote_jid="123456789012345@lid"),
+    ],
+)
+def test_sem_celular_sem_texto_proprio_chip_ou_grupo_nao_vao_para_o_ritmo(ritmo_falso, payload):
+    assert enviar_evolution(payload).status_code == 202
+    assert ritmo_falso.recebidas == []
