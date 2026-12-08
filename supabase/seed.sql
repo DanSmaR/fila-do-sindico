@@ -588,6 +588,10 @@ select pg_temp.cadastrar_funcionario('00000000-0000-0000-0000-00000000a101', '00
 -- Aprovações, status e delegações passam pelas funções de verdade, em nome da Helena.
 -- Prioridade, categoria e embedding ficam de fora: quem preenche é o ai-service.
 -- Os celulares de verdade (Helena e Juliana) ficam fora do repositório: supabase/demo/.
+--
+-- Senha das contas novas: cada uma nasce com uma senha aleatória que ninguém sabe (o repositório
+-- é público). A senha123 vem só no banco local, pelo update logo depois do bloco, que nunca roda
+-- na nuvem.
 -- ===========================================================================
 do $demo150$
 declare
@@ -672,7 +676,11 @@ begin
       confirmation_token, recovery_token, email_change_token_new, email_change
     ) values (
       '00000000-0000-0000-0000-000000000000', m.id, 'authenticated', 'authenticated',
-      m.login || '@teste.local', extensions.crypt('senha123', extensions.gen_salt('bf')), now(),
+      m.login || '@teste.local',
+      extensions.crypt(
+        encode(extensions.gen_random_bytes(32), 'base64'),
+        extensions.gen_salt('bf')),
+      now(),
       '{"provider":"email","providers":["email"]}',
       jsonb_build_object('nome', m.nome, 'tipo_cadastro', 'morador', 'celular', m.celular,
         'condominio_id', m.condominio_id, 'unidade', m.unidade),
@@ -877,3 +885,9 @@ begin
   perform set_config('request.jwt.claims', coalesce(v_claims_antes, ''), true);
 end
 $demo150$;
+
+-- Só no banco local: as contas novas da SQUAD1-150 com a senha123, como as outras do seed.
+-- Na stage e na produção, nunca rode esta linha.
+update auth.users
+set encrypted_password = extensions.crypt('senha123', extensions.gen_salt('bf'))
+where id between '00000000-0000-0000-0000-00000000a131' and '00000000-0000-0000-0000-00000000a148';

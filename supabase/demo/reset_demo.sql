@@ -65,10 +65,13 @@ begin
   for v_id in
     select oc.id
     from public.ocorrencias oc
-    join public.vinculos v
-      on v.condominio_id = oc.condominio_id
-     and v.usuario_id = v_gestora and v.tipo = 'gestor' and v.status = 'ativo'
-    where oc.origem = 'whatsapp'
+    -- Só os cinco condomínios da demo, nunca outro em que a Helena venha a ter vínculo.
+    where oc.condominio_id in (
+        '00000000-0000-0000-0000-00000000c101', '00000000-0000-0000-0000-00000000c102',
+        '00000000-0000-0000-0000-00000000c103', '00000000-0000-0000-0000-00000000c104',
+        '00000000-0000-0000-0000-00000000c105'
+      )
+      and oc.origem = 'whatsapp'
       and oc.status <> 'concluido'
       and not exists (select 1 from public.ocorrencias_agrupadas g where g.ocorrencia_id = oc.id)
   loop

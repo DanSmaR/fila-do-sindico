@@ -23,15 +23,32 @@ Data: 08/12/2026
 | As delegações abertas (#4, #14, #20 e #24) geram o link pela função de verdade, mas o token não fica guardado | O banco só guarda o hash (SQUAD1-73). Para abrir uma dessas tarefas na demo, delegue de novo pelo painel |
 | Os celulares de verdade (Helena, Juliana e o funcionário sugerido no gás) entram por `supabase/demo/celulares.sql`, cópia de `celulares.exemplo.sql`, ignorada pelo git | Regra da issue e regra 6 do `AGENTS.md`: nada real no repositório |
 | O reset (`supabase/demo/reset_demo.sql`) não apaga nada: desfaz os grupos do Jacarandá, volta os dois gás para Novo (revogando a delegação) e conclui o que o bot abriu | Decisão da Riane. O histórico de status, a classificação e as decisões não aceitam DELETE (SQUAD1-91), e desligar as travas abriria exceção até na produção |
+| As contas novas do bloco nascem com uma senha aleatória que ninguém sabe. A `senha123` vem só no banco local, por um `update` do `seed.sql` depois do bloco, que nunca roda na nuvem | Revisão da #92: o repositório é público, e com a `senha123` as contas novas nasceriam na produção com uma senha conhecida. Decisão da Riane. Moradores e funcionários não entram no app na demo |
+| Na stage e na produção, os celulares de verdade entram por último, depois de trocar a senha de todas as contas de teste e derrubar as sessões abertas. O `celulares.sql` para sozinho se ainda houver conta de teste com a `senha123` | Revisão da #92: com a senha pública, os números reais ficariam em contas que qualquer pessoa acessa. Trocar a senha não derruba quem já entrou. Decisão da Riane, para os dois ambientes |
+| O reset só mexe nos cinco condomínios da demo (IDs fixos) | Revisão de segurança da #92: com a busca pelos vínculos da Helena, um condomínio novo dela entraria no reset |
+| O `.gitignore` ignora qualquer `supabase/demo/celulares*.sql`, menos o exemplo | Revisão de segurança da #92: uma cópia com outro nome (`celulares-prod.sql`) entraria no repositório público com números reais |
 | A prioridade confirmada pela Helena e os comentários internos feitos no ensaio continuam depois do reset | As decisões fazem parte do histórico imutável |
 
 ## Para rodar na nuvem
 
-1. Cadastrar os funcionários da issue pela tela de Funcionários, como a Helena.
-2. Na stage, rodar no SQL Editor só o bloco `do $demo150$ ... $demo150$;` do `seed.sql`.
-3. Rodar o `celulares.sql` preenchido.
+Primeiro na stage, depois na produção, nesta ordem:
+
+1. Trocar a senha de todas as contas de teste que já existem (`@teste.local`) por uma senha que só o time sabe. A senha nova não vai para o repositório. Depois, no SQL Editor, conferir e derrubar as sessões abertas:
+
+   ```sql
+   -- tem que voltar vazio
+   select email from auth.users
+   where encrypted_password = extensions.crypt('senha123', encrypted_password);
+   -- quem entrou com a senha antiga sai
+   delete from auth.refresh_tokens where user_id::uuid in (select id from auth.users where email like '%@teste.local');
+   delete from auth.sessions where user_id in (select id from auth.users where email like '%@teste.local');
+   ```
+
+   Quem já tinha entrado ainda pode usar o acesso atual por até 1 hora, então o passo 5 só depois desse prazo.
+2. Cadastrar os funcionários da issue pela tela de Funcionários, como a Helena.
+3. Rodar no SQL Editor só o bloco `do $demo150$ ... $demo150$;` do `seed.sql`, sem o `update` da senha123 que vem logo depois dele. As contas novas nascem com senha aleatória.
 4. Classificar as ocorrências novas (o gatilho chama o ai-service; o "classificar pendentes" pega o que faltar) e conferir a coluna "Esperado" da issue.
-5. Repetir na produção, depois de trocar a senha das contas de teste.
+5. Por último, rodar o `celulares.sql` preenchido, com `v_banco_local = false`. Só depois do passo 1 e de 1 hora da limpeza das sessões; se ainda houver conta de teste com a `senha123`, ele para.
 
 Ao classificar, as ocorrências urgentes disparam o alerta de WhatsApp para o celular da Helena (SQUAD1-106).
-Com o número da Júlia já gravado, ela recebe esses alertas.
+Como os celulares de verdade entram no passo 5, os alertas da classificação vão para o celular que a Helena já tinha no ambiente, não para o da Júlia.

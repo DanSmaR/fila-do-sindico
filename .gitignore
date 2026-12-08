@@ -28,4 +28,5 @@ supabase/snippets/
 .DS_Store
 
 # Celulares de verdade da demo (SQUAD1-150)
-supabase/demo/celulares.sql
+supabase/demo/celulares*.sql
+!supabase/demo/celulares.exemplo.sql
