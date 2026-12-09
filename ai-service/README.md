@@ -49,6 +49,7 @@ Na `develop`, o serviço roda só local.
   - `WHATSAPP_BOT_ENVIAR`: `true` só na prod; na stage fica `false` (a resposta do bot fica só no log).
     `WHATSAPP_ESPERA_SEGUNDOS`: quanto o bot espera depois da última mensagem (padrão 4).
     `LLM_MODELO_BOT` e `LLM_TIMEOUT_BOT_SEGUNDOS`: modelo do agente do bot e o tempo limite de uma resposta (padrões `gemini-3.5-flash-lite` e 30 s).
+    `BOT_SIMULACAO`: `true` na stage só enquanto testa o bot; na prod, `false` (veja "Simulação do bot").
 - **Dorme depois de 15 minutos sem uso** e leva cerca de 1 minuto para voltar. Antes de uma
   demo, abra <https://fila-do-sindico-31lo.onrender.com/health> para acordá-lo.
 
@@ -157,6 +158,25 @@ Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
    Regras em `docs/decisoes/2026-12-08-squad1-141-agente-do-bot.md`.
 8. Antes de qualquer demo, chame `GET /health` para acordar o serviço no plano Free do Render.
 
+### Simulação do bot
+
+Rota `POST /bot/simular` para testar o bot sem mandar mensagem pelo WhatsApp (`SQUAD1-144`).
+Regras em `docs/decisoes/2026-12-08-squad1-144-testes-do-bot.md`.
+
+1. Só existe com `BOT_SIMULACAO=true` (local e stage).
+   Desligada, responde **404**, antes de conferir o segredo.
+2. Pede o mesmo `X-Webhook-Secret` do `POST /whatsapp` (`EVOLUTION_WEBHOOK_SECRET`). Sem ele: **401**.
+3. Corpo: `{"celular": "5511999998888", "mensagens": [{"texto": "...", "midia": "nenhuma"}], "nova_conversa": false}`.
+   De 1 a 10 mensagens, que chegam juntas ao agente, como no ritmo.
+   `midia` aceita `imagem`, `video`, `audio`, `documento` e `figurinha`, com a mesma marca do WhatsApp.
+4. Devolve `{"resposta": "...", "ferramentas": [{"nome", "argumentos", "resultado"}]}`: o texto do bot e as ferramentas que o agente chamou nesta resposta.
+5. Nada sai pelo WhatsApp, nem com `WHATSAPP_BOT_ENVIAR=true`.
+   O resto é igual ao WhatsApp: a conversa é gravada e a emergência é registrada depois da resposta, pelas funções reais do banco.
+6. A conversa continua na chamada seguinte do mesmo celular; `nova_conversa: true` começa do zero.
+   Faça uma chamada por celular de cada vez: a rota não passa pelo ritmo, e duas ao mesmo tempo misturam o histórico.
+
+As conversas T01 a T21 da S4.1 rodam por esta rota com `tests/conversas_bot/rodar.py` (veja o README de lá).
+
 ## Classificação
 
 O `classificar()` (`app/classifier.py`) segue a proposta "System 1 + System 2" da Sprint 2:
@@ -261,6 +281,7 @@ order by s.created_at desc;
 - `app/banco.py`: leitura e listagem das ocorrências e gravação da classificação pela API do Supabase
 - `app/contrato.py`: urgências e categorias, com a descrição de cada uma (fonte única)
 - `app/schemas.py`: contratos de entrada e saída (urgência, categoria, justificativa, origem)
+- `app/simulacao.py`: `POST /bot/simular`, o bot sem o WhatsApp, para os testes (veja "Simulação do bot")
 - `app/classifier.py`: orquestração da classificação e as regras de reserva
 - `app/decisao.py`: System 1, a chamada ao Gemini Decision 1
 - `app/embedding.py`: embedding da ocorrência para os casos parecidos (veja "Embedding")
@@ -271,6 +292,7 @@ order by s.created_at desc;
 - `app/whatsapp.py`: recebimento e registro das mensagens do WhatsApp enviadas pela Evolution API (`POST /whatsapp`)
 - `app/config.py`: variáveis de ambiente
 - `scripts/`: avaliação da classificação contra o gabarito (`avaliar_gabarito.py` e `metricas.py`)
+- `tests/conversas_bot/`: as conversas de teste do bot (T01 a T21), os dados, o roteiro e os resultados (veja o README de lá)
 - `tests/gabarito/`: o gabarito de relatos rotulados e os resultados das rodadas (veja o README de lá)
 
 ## Trava de palavras de risco

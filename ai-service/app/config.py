@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     # de uma resposta inteira, contando as ferramentas. Passou disso, o bot manda o aviso de falha.
     llm_modelo_bot: str = "gemini-3.5-flash-lite"
     llm_timeout_bot_segundos: float = 30.0
+    # Rota de simulação do bot (SQUAD1-144): responde sem mandar pelo WhatsApp, para testar as
+    # conversas. Falsa por padrão: na prod a rota responde 404. Ligar só em local e stage.
+    bot_simulacao: bool = False
 
     # Alerta de urgente pelo WhatsApp (SQUAD1-115). Falso em local e stage: o alerta só fica
     # registrado como simulado. Só o Render da prod liga, para o chip mandar pouco.

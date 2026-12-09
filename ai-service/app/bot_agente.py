@@ -344,6 +344,11 @@ def esquecer_conversas() -> None:
     _conversas.clear()
 
 
+def esquecer_conversa(celular: str) -> None:
+    """Para a simulação (SQUAD1-144): a próxima mensagem deste celular começa outra conversa."""
+    _conversas.pop(celular, None)
+
+
 def cortar_historico(mensagens: list[ModelMessage]) -> list[ModelMessage]:
     """Guarda as últimas HISTORICO_MAXIMO mensagens, sem separar uma ferramenta da resposta
     dela: o corte começa sempre numa mensagem da pessoa.

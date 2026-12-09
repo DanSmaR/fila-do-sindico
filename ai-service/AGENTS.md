@@ -25,6 +25,7 @@ uv add <pacote>          # nunca pip install
 - `app/banco.py` — API REST do Supabase com a chave secreta (ler a ocorrência, chamar
   `gravar_classificacao`)
 - `app/schemas.py` — contratos Pydantic de entrada e saída
+- `app/simulacao.py` — `POST /bot/simular`: o bot sem o WhatsApp, para os testes (SQUAD1-144); só com `BOT_SIMULACAO` (404 na prod) e o mesmo segredo do `/whatsapp`; as conversas T01 a T21 ficam em `tests/conversas_bot/`
 - `app/contrato.py` — urgências e categorias com as descrições (fonte única do contrato)
 - `app/classifier.py` — orquestração: trava → Decision 1 → regras de reserva → justificativa
 - `app/decisao.py` — System 1: Gemini Decision 1 (Decisions API, `v1beta`)

@@ -185,6 +185,7 @@ Na `develop` não há serviço no Render: o ai-service roda local, com o Supabas
   | Variável | Para quê |
   | --- | --- |
   | `ALERTA_ENVIAR` | `true` só no serviço de prod: aí o alerta de urgente sai pelo WhatsApp. Na stage, `false`: o alerta fica só registrado como simulado (SQUAD1-115). Não deixe vazio: o serviço não sobe |
+  | `BOT_SIMULACAO` | `true` na stage só enquanto testa o bot: liga o `POST /bot/simular`, que responde sem mandar pelo WhatsApp (SQUAD1-144). Na prod, `false` ou fora: a rota responde 404 |
   | `EVOLUTION_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCIA` | Endereço público da Evolution API, a chave e o nome da instância do WhatsApp (SQUAD1-107). Só no Render, nunca no repositório |
   | `APP_URL` | Endereço do front do mesmo ambiente, para o link da ocorrência no alerta |
   | `WHATSAPP_BOT_ENVIAR` | `true` só no serviço de prod: aí a resposta do bot sai pelo WhatsApp. Na stage, `false`: a resposta fica só no log (SQUAD1-143) |
