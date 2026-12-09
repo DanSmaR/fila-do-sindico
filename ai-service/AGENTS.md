@@ -21,6 +21,7 @@ uv add <pacote>          # nunca pip install
 - `app/ritmo.py` — ritmo do bot no WhatsApp (SQUAD1-143): ignora mensagem repetida ou antiga, espera a pessoa terminar, responde uma vez e divide com o alerta os 3 s entre envios; simulado fora da prod (`WHATSAPP_BOT_ENVIAR`)
 - `app/pendentes.py` — `POST /classificar-pendentes`: rede de segurança do webhook (até 20 ocorrências sem prioridade e até 20 sem embedding por chamada, em segundo plano)
 - `app/bot_agente.py` — agente do bot no WhatsApp (SQUAD1-141): identifica antes, texto fixo para pendente e sem cadastro, conversa pela Gemini só com morador aprovado com contexto e histórico, abre chamado em dois passos, grava a emergência depois da orientação (e garante no código), filtra o que é interno e responde sem a IA quando ela falha
+- `app/bot_travas.py` — travas do bot (SQUAD1-148): números permitidos fora da prod, tamanho máximo, 10 mensagens por minuto e 100 por dia, 1 emergência por hora e o filtro de links de fora, prioridade e prazo; o botão de desligar é `WHATSAPP_BOT_LIGADO`
 - `app/bot_ferramentas.py` — ferramentas do bot no WhatsApp (`identificar_morador`, `abrir_chamado`, `registrar_emergencia`, `atualizar_chamado`, `consultar_chamados`, `registrar_mensagem_conversa`; SQUAD1-142)
 - `app/banco.py` — API REST do Supabase com a chave secreta (ler a ocorrência, chamar
   `gravar_classificacao`)
