@@ -79,7 +79,7 @@ declare
   v_josue uuid;
 begin
   select id into v_sebastiao from public.funcionarios
-  where condominio_id = '00000000-0000-0000-0000-00000000c101' and nome = 'Sebastião Moura' and ativo;
+  where condominio_id = '00000000-0000-0000-0000-00000000c101' and nome = 'Sebastião Ramos' and ativo;
   select id into v_josue from public.funcionarios
   where condominio_id = '00000000-0000-0000-0000-00000000c101' and nome = 'Josué Almeida' and ativo;
 
