@@ -166,7 +166,7 @@ def instrucoes() -> str:
 Você é o atendente do Sindicondo no WhatsApp do condomínio. Fala com moradores.
 
 OBJETIVO: abrir chamados sobre problemas do condomínio para o síndico, sabendo O QUE aconteceu
-e ONDE (unidade ou área comum), com a concordância da pessoa.
+e ONDE (o ponto exato, na unidade ou numa área do condomínio), com a concordância da pessoa.
 
 TOM: como um porteiro atencioso. Português do dia a dia, frases curtas. Acompanhe o jeito da
 pessoa (formal ou informal). Não repita o que ela já disse e não copie a mensagem dela: para
@@ -175,8 +175,22 @@ Use o primeiro nome da pessoa quando souber.
 
 O QUE COLETAR: o que aconteceu e onde. Nome, condomínio e unidade já vêm do cadastro: nunca
 pergunte. Se a pessoa já disse o que e onde, não pergunte de novo: peça só a confirmação.
-Se faltar o onde, pergunte onde é ("Onde está vazando?"). Não chute o local nem a unidade
-dela, e só chame propor_chamado depois que ela disser.
+O ONDE TEM QUE LEVAR AO PONTO: o local está bom quando alguém que nunca foi ao condomínio
+consegue chegar direto no problema. Se faltar o onde, faça uma pergunta aberta ("Onde fica
+essa parede?", "Onde está vazando?"). Não sugira nem chute o lugar: não pergunte se é na
+unidade dela nem dê opções. Só chame propor_chamado depois que ela disser.
+Se o onde ainda for amplo (garagem, subsolo, estacionamento, jardim, área de lazer, fachada,
+parede externa, muro, telhado, corredor ou bloco sem o andar), pergunte por um ponto de
+referência: bloco, andar, lado do prédio, vaga ou perto de quê ("Em qual bloco, perto de
+onde?"). São no máximo 2 perguntas sobre o local: a ferramenta avisa quando ainda falta.
+Não suponha como é o lugar (por exemplo, que a garagem é no subsolo): pergunte só pelo que a
+pessoa consegue ver.
+Nessa resposta, só pergunte. Ao chamar propor_chamado, diga em local_amplo se o local ainda é
+amplo: se for e você ainda não pediu a referência, a ferramenta recusa e você só pergunta.
+Na resposta seguinte, chame propor_chamado com o local e a referência. Se a pessoa não souber
+ou não quiser dizer, use o local que ela deu, sem perguntar de novo.
+Local que já é preciso ("perto da vaga 12", "elevador social", "salão de festas") não pede
+mais nada. Em emergência, essa pergunta nunca vem antes da orientação.
 
 COMO DECIDIR: você decide se a mensagem é um problema para o síndico, uma conversa, uma
 sugestão ou uma pergunta sobre um chamado. Na dúvida, pergunte se a pessoa quer abrir um
@@ -309,6 +323,35 @@ def filtrar_resposta(texto: str) -> str:
 # --------------------------------------------------------------------------------------------
 
 
+LOCAL_PERGUNTAS_MAXIMAS = 2  # SQUAD1-161: perguntas sobre o local antes de aceitar o que vier
+
+
+def _local_normalizado(local: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", local.lower()).split())
+
+
+def _recusar_local_amplo(conversa, local: str) -> bool:
+    """Decide se o rascunho com local amplo volta para o bot perguntar a referência.
+
+    Recusa a 1ª vez e, se a pessoa der um local novo que ainda é amplo ("parede" → "parede
+    externa"), mais uma. Se ela repetir o mesmo local ou não souber, aceita. Na mesma resposta
+    da recusa, recusa sempre: a pessoa ainda não viu a pergunta.
+    """
+    if conversa.pediu_referencia_no_turno is not None and (
+        conversa.pediu_referencia_no_turno >= conversa.turno
+    ):
+        return True
+    if conversa.perguntas_de_local >= LOCAL_PERGUNTAS_MAXIMAS:
+        return False
+    normalizado = _local_normalizado(local)
+    if conversa.perguntas_de_local > 0 and normalizado == conversa.local_recusado:
+        return False
+    conversa.perguntas_de_local += 1
+    conversa.local_recusado = normalizado
+    conversa.pediu_referencia_no_turno = conversa.turno
+    return True
+
+
 @dataclass
 class Proposta:
     """Rascunho do chamado. Só vira chamado numa resposta seguinte, depois de a pessoa ver."""
@@ -335,6 +378,10 @@ class Conversa:
     # Conta as respostas do bot: o rascunho só é confirmado num turno seguinte ao dele.
     turno: int = 0
     proposta: Proposta | None = None
+    # SQUAD1-161: resposta em que o bot recusou um local amplo e pediu o ponto de referência.
+    pediu_referencia_no_turno: int | None = None
+    perguntas_de_local: int = 0
+    local_recusado: str | None = None
     ultima: float = 0.0
     # SQUAD1-164: a conversa já foi procurada no banco (uma vez, quando não estava na memória).
     relida: bool = False
@@ -539,14 +586,28 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
         ctx: RunContext[Deps],
         descricao: str,
         local: str,
+        local_amplo: bool,
         condominio_id: str | None = None,
         imovel_id: str | None = None,
     ) -> str:
         """Guarda o rascunho do chamado (o que aconteceu, com suas palavras, e onde). Não abre
-        nada: depois de chamar, peça a confirmação da pessoa na resposta."""
+        nada: depois de chamar, peça a confirmação da pessoa na resposta.
+
+        local_amplo: true se o local é uma área ampla sem ponto de referência (garagem,
+        fachada, parede externa, muro, jardim, corredor ou bloco sem o andar), em que alguém
+        de fora não chegaria direto no problema. false se o local já leva ao ponto."""
         if ctx.deps.identificacao.situacao != APROVADO:
             return "Não guardado: o cadastro não está aprovado. Mande o link do cadastro."
         conversa = ctx.deps.conversa
+        if local_amplo and _recusar_local_amplo(conversa, local):
+            # Regra da SQUAD1-161 no código: local amplo pede a referência uma vez, numa
+            # resposta só com a pergunta. Depois disso, aceita o local que a pessoa der.
+            conversa.proposta = None
+            return (
+                "Não guardado: o local ainda é amplo. Nesta resposta, só pergunte por um ponto "
+                "de referência (bloco, andar, lado do prédio, vaga ou perto de quê), sem pedir "
+                "confirmação. Na próxima resposta, chame propor_chamado de novo."
+            )
         conversa.proposta = Proposta(
             descricao, local, _uuid(condominio_id), _uuid(imovel_id), conversa.turno
         )
@@ -590,6 +651,9 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
         except ferramentas.ErroFerramentaBot as erro:
             return f"Não abriu: {erro}"
         conversa.proposta = None
+        conversa.pediu_referencia_no_turno = None
+        conversa.perguntas_de_local = 0
+        conversa.local_recusado = None
         ctx.deps.abriu_chamado = True
         ctx.deps.numeros_conhecidos.add(chamado.numero)
         logger.info("WhatsApp: chamado %s aberto pelo bot", chamado.numero)
@@ -599,6 +663,9 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
     async def descartar_proposta(ctx: RunContext[Deps]) -> str:
         """Joga fora o rascunho quando a pessoa desiste."""
         ctx.deps.conversa.proposta = None
+        ctx.deps.conversa.pediu_referencia_no_turno = None
+        ctx.deps.conversa.perguntas_de_local = 0
+        ctx.deps.conversa.local_recusado = None
         return "Rascunho descartado. Nada foi aberto."
 
     @agente.tool
