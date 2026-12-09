@@ -379,9 +379,9 @@ def test_instrucoes_pedem_ponto_de_referencia_em_area_grande(banco):
     assert "O ONDE TEM QUE LEVAR AO PONTO" in instrucoes
     assert "Não sugira nem chute o lugar" in instrucoes
     assert "parede externa" in instrucoes
-    assert "pergunte UMA vez por um ponto de" in instrucoes
+    assert "São no máximo 2 perguntas sobre o local" in instrucoes
     assert "sem perguntar de novo" in instrucoes
-    assert "pelo que a pessoa consegue ver" in instrucoes
+    assert "Não suponha como é o lugar" in instrucoes
     assert "Em qual subsolo" not in instrucoes
     assert "local_amplo" in instrucoes
     assert "nunca vem antes da orientação" in instrucoes
@@ -399,8 +399,8 @@ PROPOR_AMPLO = (
 )
 
 
-def test_local_amplo_pede_referencia_uma_vez_antes_do_rascunho(banco):
-    """SQUAD1-161: o 1º rascunho com local amplo é recusado; o da resposta seguinte vale."""
+def test_local_amplo_repetido_passa_na_resposta_seguinte(banco):
+    """SQUAD1-161: o 1º rascunho amplo é recusado; se a pessoa não souber, o mesmo local vale."""
     roteiro = Roteiro(
         ([PROPOR_AMPLO], "Em qual bloco, perto de onde?"),
         ([PROPOR_AMPLO], "Posso abrir o chamado da parede externa?"),
@@ -409,7 +409,7 @@ def test_local_amplo_pede_referencia_uma_vez_antes_do_rascunho(banco):
     enviar(responder(roteiro, "a parede tá descascando, parede externa"))
     conversa = bot_agente._conversas[CELULAR]
     assert conversa.proposta is None
-    assert "local é amplo" in roteiro.retornos[0]
+    assert "local ainda é amplo" in roteiro.retornos[0]
 
     enviar(responder(roteiro, "não sei dizer", agora=1100.0))
     assert conversa.proposta is not None
@@ -418,6 +418,46 @@ def test_local_amplo_pede_referencia_uma_vez_antes_do_rascunho(banco):
     enviar(responder(roteiro, "pode", agora=1200.0))
     assert len(banco.chamados) == 1
     assert conversa.pediu_referencia_no_turno is None
+    assert conversa.perguntas_de_local == 0
+
+
+def _propor_em(local: str) -> tuple[str, dict]:
+    return ("propor_chamado", {**PROPOR_AMPLO[1], "local": local})
+
+
+def test_local_amplo_novo_pede_mais_uma_referencia(banco):
+    """Teste da Riane (09/12): "parede" e depois "parede externa", ainda amplo, pergunta de novo."""
+    roteiro = Roteiro(
+        ([_propor_em("parede")], "Onde fica essa parede?"),
+        ([_propor_em("Parede externa")], "Em qual bloco, perto de onde?"),
+        ([_propor_em("parede externa, lado da piscina")], "Posso abrir o chamado?"),
+    )
+    enviar(responder(roteiro, "a parede está descascando"))
+    conversa = bot_agente._conversas[CELULAR]
+    assert conversa.proposta is None
+
+    enviar(responder(roteiro, "parede externa", agora=1100.0))
+    assert conversa.proposta is None
+    assert conversa.perguntas_de_local == 2
+
+    enviar(responder(roteiro, "do lado da piscina", agora=1200.0))
+    assert conversa.proposta is not None
+    assert conversa.proposta.local == "parede externa, lado da piscina"
+
+
+def test_local_amplo_pergunta_no_maximo_duas_vezes(banco):
+    """Depois de 2 perguntas sobre o local, aceita o que a pessoa disser, mesmo amplo."""
+    roteiro = Roteiro(
+        ([_propor_em("parede")], "Onde fica essa parede?"),
+        ([_propor_em("parede externa")], "Em qual bloco, perto de onde?"),
+        ([_propor_em("fachada")], "Posso abrir o chamado da fachada?"),
+    )
+    enviar(responder(roteiro, "a parede está descascando"))
+    enviar(responder(roteiro, "parede externa", agora=1100.0))
+    enviar(responder(roteiro, "na fachada", agora=1200.0))
+    conversa = bot_agente._conversas[CELULAR]
+    assert conversa.proposta is not None
+    assert conversa.proposta.local == "fachada"
 
 
 def test_local_amplo_nao_passa_na_mesma_resposta_da_recusa(banco):

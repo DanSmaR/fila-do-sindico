@@ -19,6 +19,7 @@ Numa garagem com vários subsolos, ou numa área grande, o síndico não sabe on
 | Quando falta o onde, a pergunta é aberta ("Onde fica essa parede?"). O bot não sugere o lugar nem pergunta se é na unidade da pessoa | Teste da Riane no WhatsApp em 09/12: para "parede descascando", o bot perguntou se era no apartamento dela |
 | O local está bom quando alguém que nunca foi ao condomínio chega direto no problema. Fachada, parede externa, muro e telhado também são amplos | No mesmo teste, "parede externa" foi aceita como local |
 | A regra fica travada na ferramenta: `propor_chamado` recebe `local_amplo`. Com local amplo, o 1º rascunho é recusado e o bot só pergunta a referência; da resposta seguinte em diante, aceita o local que a pessoa der | Só com a instrução, a Gemini seguia propondo com "parede externa" e montava o rascunho junto com a pergunta. Escolha da Riane em 09/12 |
+| São até 2 perguntas sobre o local. A trava recusa de novo só quando a pessoa dá um local novo que ainda é amplo ("parede" → "parede externa"); se ela repetir o mesmo local ou não souber, aceita | 2º teste da Riane no WhatsApp (09/12): a única pergunta foi gasta logo depois de "a parede está descascando", e "parede externa" passou direto. Escolha da Riane |
 
 ## Testes
 
@@ -29,6 +30,8 @@ Numa garagem com vários subsolos, ou numa área grande, o síndico não sabe on
 | Gemini de verdade, 09/12, depois de tirar o subsolo da pergunta (1 chamada) | "vazamento na garagem" teve "Perto de qual vaga, mais ou menos?", e desta vez sem montar o rascunho |
 | `test_local_amplo_pede_referencia_uma_vez_antes_do_rascunho` e `test_local_amplo_nao_passa_na_mesma_resposta_da_recusa` | A trava recusa o 1º rascunho amplo, inclusive se a IA tentar de novo na mesma resposta, e aceita o da resposta seguinte |
 | Gemini de verdade, 09/12, com a trava (6 chamadas) | "tem uma parede descascando" → "Em qual parede é isso?"; "parede externa" → "Em qual bloco, perto de onde fica essa parede?"; "do lado da piscina, no bloco B" → pediu a confirmação com esse local; "vazamento na garagem" → "Em qual vaga, perto de onde?", sem rascunho |
+| `test_local_amplo_novo_pede_mais_uma_referencia` e `test_local_amplo_pergunta_no_maximo_duas_vezes` | "parede" → "parede externa" pergunta de novo; depois de 2 perguntas, aceita o que vier |
+| Gemini de verdade, 09/12, a conversa da Riane (5 chamadas) | "Parece que a parede está descascando" → "Em qual parede fica e perto de onde?"; "Parede externa" → "Em qual bloco ou perto de qual área fica essa parede externa?"; "do lado da piscina" → pediu a confirmação com "parede externa ao lado da piscina" |
 
 ## Riscos conhecidos
 

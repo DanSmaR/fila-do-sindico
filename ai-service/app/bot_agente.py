@@ -167,10 +167,11 @@ consegue chegar direto no problema. Se faltar o onde, faça uma pergunta aberta 
 essa parede?", "Onde está vazando?"). Não sugira nem chute o lugar: não pergunte se é na
 unidade dela nem dê opções. Só chame propor_chamado depois que ela disser.
 Se o onde ainda for amplo (garagem, subsolo, estacionamento, jardim, área de lazer, fachada,
-parede externa, muro, telhado, corredor ou bloco sem o andar), pergunte UMA vez por um ponto de
+parede externa, muro, telhado, corredor ou bloco sem o andar), pergunte por um ponto de
 referência: bloco, andar, lado do prédio, vaga ou perto de quê ("Em qual bloco, perto de
-onde?"). Não suponha como é o lugar (por exemplo, que a garagem é no subsolo): pergunte só
-pelo que a pessoa consegue ver.
+onde?"). São no máximo 2 perguntas sobre o local: a ferramenta avisa quando ainda falta.
+Não suponha como é o lugar (por exemplo, que a garagem é no subsolo): pergunte só pelo que a
+pessoa consegue ver.
 Nessa resposta, só pergunte. Ao chamar propor_chamado, diga em local_amplo se o local ainda é
 amplo: se for e você ainda não pediu a referência, a ferramenta recusa e você só pergunta.
 Na resposta seguinte, chame propor_chamado com o local e a referência. Se a pessoa não souber
@@ -300,6 +301,35 @@ def filtrar_resposta(texto: str) -> str:
 # --------------------------------------------------------------------------------------------
 
 
+LOCAL_PERGUNTAS_MAXIMAS = 2  # SQUAD1-161: perguntas sobre o local antes de aceitar o que vier
+
+
+def _local_normalizado(local: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", local.lower()).split())
+
+
+def _recusar_local_amplo(conversa, local: str) -> bool:
+    """Decide se o rascunho com local amplo volta para o bot perguntar a referência.
+
+    Recusa a 1ª vez e, se a pessoa der um local novo que ainda é amplo ("parede" → "parede
+    externa"), mais uma. Se ela repetir o mesmo local ou não souber, aceita. Na mesma resposta
+    da recusa, recusa sempre: a pessoa ainda não viu a pergunta.
+    """
+    if conversa.pediu_referencia_no_turno is not None and (
+        conversa.pediu_referencia_no_turno >= conversa.turno
+    ):
+        return True
+    if conversa.perguntas_de_local >= LOCAL_PERGUNTAS_MAXIMAS:
+        return False
+    normalizado = _local_normalizado(local)
+    if conversa.perguntas_de_local > 0 and normalizado == conversa.local_recusado:
+        return False
+    conversa.perguntas_de_local += 1
+    conversa.local_recusado = normalizado
+    conversa.pediu_referencia_no_turno = conversa.turno
+    return True
+
+
 @dataclass
 class Proposta:
     """Rascunho do chamado. Só vira chamado numa resposta seguinte, depois de a pessoa ver."""
@@ -328,6 +358,8 @@ class Conversa:
     proposta: Proposta | None = None
     # SQUAD1-161: resposta em que o bot recusou um local amplo e pediu o ponto de referência.
     pediu_referencia_no_turno: int | None = None
+    perguntas_de_local: int = 0
+    local_recusado: str | None = None
     ultima: float = 0.0
 
 
@@ -440,14 +472,12 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
         if ctx.deps.identificacao.situacao != APROVADO:
             return "Não guardado: o cadastro não está aprovado. Mande o link do cadastro."
         conversa = ctx.deps.conversa
-        pediu = conversa.pediu_referencia_no_turno
-        if local_amplo and (pediu is None or pediu >= conversa.turno):
+        if local_amplo and _recusar_local_amplo(conversa, local):
             # Regra da SQUAD1-161 no código: local amplo pede a referência uma vez, numa
             # resposta só com a pergunta. Depois disso, aceita o local que a pessoa der.
-            conversa.pediu_referencia_no_turno = conversa.turno
             conversa.proposta = None
             return (
-                "Não guardado: o local é amplo. Nesta resposta, só pergunte UMA vez por um ponto "
+                "Não guardado: o local ainda é amplo. Nesta resposta, só pergunte por um ponto "
                 "de referência (bloco, andar, lado do prédio, vaga ou perto de quê), sem pedir "
                 "confirmação. Na próxima resposta, chame propor_chamado de novo."
             )
@@ -484,6 +514,8 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
             return f"Não abriu: {erro}"
         conversa.proposta = None
         conversa.pediu_referencia_no_turno = None
+        conversa.perguntas_de_local = 0
+        conversa.local_recusado = None
         ctx.deps.abriu_chamado = True
         logger.info("WhatsApp: chamado %s aberto pelo bot", chamado.numero)
         return f"Chamado aberto. Número {chamado.numero}. Link: {chamado.link}"
@@ -493,6 +525,8 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
         """Joga fora o rascunho quando a pessoa desiste."""
         ctx.deps.conversa.proposta = None
         ctx.deps.conversa.pediu_referencia_no_turno = None
+        ctx.deps.conversa.perguntas_de_local = 0
+        ctx.deps.conversa.local_recusado = None
         return "Rascunho descartado. Nada foi aberto."
 
     @agente.tool
