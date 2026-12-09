@@ -283,3 +283,23 @@ def test_depois_de_enviar_roda_mesmo_se_o_envio_falhar(caplog):
     asyncio.run(cenario())
     assert eventos == ["depois"]
     assert "Falha ao responder no WhatsApp" in caplog.text
+
+
+def test_ritmo_corta_cada_mensagem_e_guarda_as_20_ultimas():
+    """SQUAD1-148: mensagens gigantes não enchem a memória enquanto a pessoa escreve. Ficam as
+    últimas: a mais nova pode ser a emergência.
+    """
+    bot = Bot()
+
+    async def cenario():
+        ritmo = novo_ritmo(bot)
+        for i in range(30):
+            ritmo.receber(CELULAR, "x" * 60_000, f"G{i}", AGORA)
+        ritmo.receber(CELULAR, "agora tem fumaça", "G30", AGORA)
+        await ritmo.aguardar()
+
+    asyncio.run(cenario())
+    mensagens = bot.chamadas[0][1]
+    assert len(mensagens) == 20
+    assert all(len(m) <= 1000 for m in mensagens)
+    assert mensagens[-1] == "agora tem fumaça"
