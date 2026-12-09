@@ -39,10 +39,10 @@ as $$
   where e.ocorrencia_id <> a.ocorrencia_id
     and o.status = 'concluido'
     and o.condominio_id in (select condominio_id from carteira)
-    and (1.0 - (e.embedding operator(extensions.<=>) a.embedding)) >= 0.885
+    and (1.0 - (e.embedding operator(extensions.<=>) a.embedding)) >= 0.88
   order by e.embedding operator(extensions.<=>) a.embedding asc, o.concluido_em desc nulls last
   limit 3;
 $$;
 
 comment on function private.casos_parecidos(uuid, uuid) is
-  'Uso interno: até 3 ocorrências concluídas acima da semelhança mínima (>= 0.885) dentro da carteira de condomínios em que p_gestor_id é gestor ativo (SQUAD1-158).';
+  'Uso interno: até 3 ocorrências concluídas acima da semelhança mínima (>= 0.88) dentro da carteira de condomínios em que p_gestor_id é gestor ativo (SQUAD1-158).';
