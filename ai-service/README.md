@@ -48,6 +48,8 @@ Na `develop`, o serviço roda só local.
     `APP_URL`: o endereço do front do mesmo ambiente, para o link.
   - `WHATSAPP_BOT_ENVIAR`: `true` só na prod; na stage fica `false` (a resposta do bot fica só no log).
     `WHATSAPP_ESPERA_SEGUNDOS`: quanto o bot espera depois da última mensagem (padrão 4).
+    `WHATSAPP_BOT_LIGADO`: `false` desliga o bot (texto fixo, sem a Gemini e sem o banco).
+    `WHATSAPP_NUMEROS_PERMITIDOS`: fora da prod, só esses números falam com o bot (separados por vírgula; vazio, ninguém).
     `LLM_MODELO_BOT` e `LLM_TIMEOUT_BOT_SEGUNDOS`: modelo do agente do bot e o tempo limite de uma resposta (padrões `gemini-3.5-flash-lite` e 30 s).
 - **Dorme depois de 15 minutos sem uso** e leva cerca de 1 minuto para voltar. Antes de uma
   demo, abra <https://fila-do-sindico-31lo.onrender.com/health> para acordá-lo.
@@ -163,6 +165,8 @@ Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
    Emergência (gás, fogo, fumaça, pessoa presa) de morador aprovado é registrada depois de a orientação sair; se a IA orientou e não registrou, o código registra.
    Se a IA falhar, emergência recebe a orientação fixa da regra 15; o resto recebe o aviso com o link do app.
    Regras em `docs/decisoes/2026-12-08-squad1-141-agente-do-bot.md`.
+   As travas (`SQUAD1-148`) ficam em `app/bot_travas.py`: 10 mensagens por minuto e 100 por dia por número, teto geral de 10 respostas por minuto e 300 por dia (a emergência nova de morador aprovado fura o teto), 1 texto por hora para número sem cadastro, 6 chamadas da Gemini por minuto, 1 emergência por hora, até 1.000 caracteres por mensagem, filtro de links de fora, prioridade e prazo, números permitidos fora da prod e o botão de desligar.
+   Regras em `docs/decisoes/2026-12-08-squad1-148-travas-do-bot.md`.
 8. Antes de qualquer demo, chame `GET /health` para acordar o serviço no plano Free do Render.
 
 ## Classificação

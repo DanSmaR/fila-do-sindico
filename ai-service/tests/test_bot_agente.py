@@ -22,6 +22,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from app import bot_agente
 from app import bot_ferramentas as ferramentas
+from app import bot_travas as travas
 from app.config import settings
 
 CELULAR = "+5511999998888"
@@ -61,8 +62,10 @@ class Banco:
         self.atualizacoes: list[dict] = []
         self.conversa_id = uuid4()
         self.falha_ao_identificar = False
+        self.consultas = 0
 
     def identificar_morador(self, celular: str, **_) -> ferramentas.IdentificacaoMorador:
+        self.consultas += 1
         if self.falha_ao_identificar:
             raise RuntimeError("banco fora do ar")
         return identificacao(self.situacao)
@@ -126,8 +129,10 @@ def banco(monkeypatch) -> Banco:
 def sem_conversas(monkeypatch):
     monkeypatch.setattr(settings, "app_url", "http://app.teste")
     bot_agente.esquecer_conversas()
+    travas.limites.esquecer()
     yield
     bot_agente.esquecer_conversas()
+    travas.limites.esquecer()
 
 
 class Roteiro:
@@ -243,9 +248,9 @@ def _sem_ia(mensagens, info):
     raise AssertionError("pendente e número sem cadastro não chamam a IA")
 
 
-def responder_sem_ia(*mensagens: str):
+def responder_sem_ia(*mensagens: str, agora: float = 1000.0):
     return asyncio.run(
-        bot_agente.responder(CELULAR, list(mensagens), modelo=FunctionModel(_sem_ia))
+        bot_agente.responder(CELULAR, list(mensagens), modelo=FunctionModel(_sem_ia), agora=agora)
     )
 
 
@@ -751,3 +756,426 @@ def test_resposta_incompleta_conta_como_falha_e_a_emergencia_e_registrada(banco)
 def test_filtro_tira_a_chamada_de_ferramenta_escrita_como_texto():
     texto = "Aperte o alarme.\n<call:default_api:registrar_emergencia{condominio_id:x}/>"
     assert bot_agente.filtrar_resposta(texto) == "Aperte o alarme."
+
+
+# --- Travas do bot (SQUAD1-148) ------------------------------------------------
+
+
+def test_trava_celular_vem_da_evolution_nenhuma_ferramenta_recebe_celular():
+    agente = bot_agente.criar_agente(FunctionModel(_sem_ia))
+    for ferramenta in agente._function_toolset.tools.values():
+        parametros = ferramenta.function_schema.json_schema.get("properties", {})
+        assert "celular" not in parametros, ferramenta.name
+
+
+def test_trava_desligado_nao_chama_a_ia_nem_o_banco(banco, monkeypatch):
+    monkeypatch.setattr(settings, "whatsapp_bot_ligado", False)
+    monkeypatch.setattr(
+        ferramentas, "identificar_morador", lambda *a, **k: pytest.fail("chamou o banco")
+    )
+    resposta = responder_sem_ia("vazamento na garagem")
+    assert resposta.depois_de_enviar is None
+    assert "pausado" in resposta.texto
+    assert "http://app.teste/minhas-ocorrencias" in resposta.texto
+
+
+def test_trava_desligado_emergencia_recebe_a_orientacao_fixa(banco, monkeypatch):
+    monkeypatch.setattr(settings, "whatsapp_bot_ligado", False)
+    resposta = responder_sem_ia("cheiro de gás no corredor")
+    for ponto in ("luz", "fósforo", "isqueiro", "elevador", "janelas", "193"):
+        assert ponto in resposta.texto
+    assert banco.emergencias == []
+
+
+def test_trava_tamanho_cada_mensagem_vale_ate_1000_caracteres(banco):
+    roteiro = Roteiro(([], "Onde fica?"))
+    enviar(responder(roteiro, "a" * 5000))
+    pedido = roteiro.vistos[0][-1].parts[-1].content
+    assert len(pedido) == travas.TAMANHO_MAXIMO
+    assert len(banco.mensagens[0][1]) == travas.TAMANHO_MAXIMO
+
+
+def _dez_mensagens(agora: float = 1000.0):
+    roteiro = Roteiro(([], "Oi!"))
+    return responder(roteiro, *[f"mensagem {i}" for i in range(10)], agora=agora)
+
+
+def test_trava_limite_por_minuto_avisa_uma_vez_e_depois_cala(banco):
+    _dez_mensagens()
+    aviso = responder_sem_ia("mais uma")
+    assert "muitas mensagens" in aviso.texto
+    assert "http://app.teste/minhas-ocorrencias" in aviso.texto
+    assert responder_sem_ia("e outra") is None
+
+
+def test_trava_limite_por_minuto_libera_depois_de_um_minuto(banco):
+    _dez_mensagens(agora=1000.0)
+    roteiro = Roteiro(([], "Oi de novo!"))
+    assert responder(roteiro, "voltei", agora=1061.0).texto == "Oi de novo!"
+
+
+def test_trava_limite_por_dia(banco):
+    for hora in range(10):
+        _dez_mensagens(agora=1000.0 + hora * 3600)
+    aviso = asyncio.run(
+        bot_agente.responder(
+            CELULAR, ["mais uma"], modelo=FunctionModel(_sem_ia), agora=1000.0 + 11 * 3600
+        )
+    )
+    assert "muitas mensagens" in aviso.texto
+
+
+def test_trava_acima_do_limite_emergencia_tem_orientacao_e_registro_sem_a_ia(banco):
+    _dez_mensagens()
+    resposta = responder_sem_ia("socorro, fogo na cozinha")
+    assert "saia pela escada" in resposta.texto
+    assert banco.emergencias == []
+    enviar(resposta)
+    assert len(banco.emergencias) == 1
+
+
+def test_trava_uma_emergencia_por_hora_a_ia_nao_registra_outra(banco):
+    roteiro = Roteiro(
+        ([EMERGENCIA], "Não acenda luz... Bombeiros 193."),
+        ([EMERGENCIA], "Saia pela escada. Bombeiros 193."),
+    )
+    enviar(responder(roteiro, "cheiro de gás", agora=1000.0))
+    enviar(responder(roteiro, "agora tem fumaça", agora=1000.0 + 30 * 60))
+    assert len(banco.emergencias) == 1
+    assert any("última hora" in r for r in roteiro.retornos)
+
+
+def test_trava_uma_emergencia_por_hora_o_codigo_tambem_respeita(banco):
+    enviar(responder(Roteiro(([EMERGENCIA], "Bombeiros 193.")), "cheiro de gás", agora=1000.0))
+    enviar(responder(Roteiro(([], "Saia. Bombeiros 193.")), "fumaça na escada", agora=1600.0))
+    assert len(banco.emergencias) == 1
+
+
+def test_trava_uma_emergencia_por_hora_libera_depois_da_hora(banco):
+    enviar(responder(Roteiro(([EMERGENCIA], "Bombeiros 193.")), "cheiro de gás", agora=1000.0))
+    enviar(responder(Roteiro(([EMERGENCIA], "Bombeiros 193.")), "fogo", agora=1000.0 + 3601))
+    assert len(banco.emergencias) == 2
+
+
+def test_trava_limite_de_uso_da_ia_por_resposta(banco):
+    chamadas = 0
+
+    def sem_fim(mensagens, info):
+        nonlocal chamadas
+        chamadas += 1
+        return ModelResponse(parts=[ToolCallPart("consultar_chamados", {})])
+
+    resposta = asyncio.run(
+        bot_agente.responder(CELULAR, ["já resolveram?"], modelo=FunctionModel(sem_fim))
+    )
+    assert chamadas <= bot_agente.LIMITE_DE_USO.request_limit
+    assert resposta.texto.startswith("Desculpe, não consegui responder agora.")
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        (
+            "Veja aqui: https://golpe.exemplo/pix e aqui http://app.teste/minhas-ocorrencias",
+            "Veja aqui:  e aqui http://app.teste/minhas-ocorrencias",
+        ),
+        ("Acesse www.outro-site.com.", "Acesse"),
+        ("Chamado 128 aberto. Ele tem prioridade alta.", "Chamado 128 aberto."),
+        ("Anotei. Isso é urgente!", "Anotei."),
+        ("Chamado aberto. Será resolvido amanhã.", "Chamado aberto."),
+        ("Pronto. O síndico resolve em 2 dias.", "Pronto."),
+        ("Ok. Deve ficar pronto até sexta.", "Ok."),
+        ("Em caso de urgência, ligue para os Bombeiros no 193.", None),
+        ("Oi, Juliana! O que houve?", None),
+    ],
+)
+def test_trava_filtro_links_de_fora_prioridade_e_prazo(texto: str, esperado: str | None):
+    assert bot_agente.filtrar_resposta(texto) == (texto if esperado is None else esperado)
+
+
+def test_trava_filtro_resposta_que_so_fala_de_prazo_vira_o_aviso(banco):
+    roteiro = Roteiro(([], "Será resolvido amanhã."))
+    resposta = responder(roteiro, "e o vazamento?")
+    assert resposta.texto.startswith("Desculpe, não consegui responder agora.")
+
+
+# --- Correções da revisão de segurança da SQUAD1-148 ---------------------------
+
+
+def test_trava_desligado_responde_no_maximo_uma_vez_a_cada_10_minutos(banco, monkeypatch):
+    monkeypatch.setattr(settings, "whatsapp_bot_ligado", False)
+    assert "pausado" in responder_sem_ia("oi", agora=1000.0).texto
+    assert responder_sem_ia("fogo!", agora=1300.0) is None
+    assert responder_sem_ia("fogo!", agora=1000.0 + 601).texto
+
+
+def test_trava_acima_do_limite_orientacao_fixa_no_maximo_a_cada_10_minutos(banco):
+    _dez_mensagens()
+    assert "saia pela escada" in responder_sem_ia("fogo na cozinha").texto
+    assert responder_sem_ia("fogo, socorro", agora=1030.0) is None
+
+
+def test_trava_teto_geral_de_respostas_por_minuto(banco, monkeypatch):
+    monkeypatch.setattr(travas, "RESPOSTAS_POR_MINUTO", 2)
+    for numero in ("+5511900000001", "+5511900000002"):
+        resposta = asyncio.run(
+            bot_agente.responder(numero, ["oi"], modelo=FunctionModel(_sem_ia), agora=1000.0)
+        )
+        assert resposta.texto
+    terceira = asyncio.run(
+        bot_agente.responder(CELULAR, ["oi"], modelo=FunctionModel(_sem_ia), agora=1000.0)
+    )
+    assert terceira is None
+
+
+def test_trava_emergencia_nova_fura_o_teto_geral(banco, monkeypatch):
+    """Decisão da Riane (08/12): emergência nova de morador aprovado fura os tetos."""
+    monkeypatch.setattr(travas, "RESPOSTAS_POR_MINUTO", 0)
+    resposta = asyncio.run(
+        bot_agente.responder(CELULAR, ["fogo"], modelo=FunctionModel(_sem_ia), agora=1000.0)
+    )
+    assert "193" in resposta.texto
+    enviar(resposta)
+    assert len(banco.emergencias) == 1
+    # A segunda da hora já não fura.
+    segunda = asyncio.run(
+        bot_agente.responder(CELULAR, ["fogo"], modelo=FunctionModel(_sem_ia), agora=1100.0)
+    )
+    assert segunda is None
+
+
+def test_trava_teto_geral_de_respostas_por_dia(monkeypatch):
+    monkeypatch.setattr(travas, "RESPOSTAS_POR_DIA", 3)
+    limites = travas.Limites()
+    for minuto in range(3):
+        assert limites.reservar_resposta(1000.0 + minuto * 60)
+    assert not limites.reservar_resposta(1000.0 + 3 * 60)
+    assert limites.reservar_resposta(1000.0 + 24 * 3600 + 1)
+
+
+def test_trava_teto_geral_reserva_a_vaga_antes_de_responder(banco, monkeypatch):
+    """Uma rajada de lotes ao mesmo tempo não passa do teto (a vaga é reservada no começo)."""
+    monkeypatch.setattr(travas, "RESPOSTAS_POR_MINUTO", 3)
+    banco.situacao = "nao_cadastrado"
+
+    async def rajada():
+        return await asyncio.gather(
+            *(
+                bot_agente.responder(
+                    f"+55119000000{i:02d}", ["oi"], modelo=FunctionModel(_sem_ia), agora=1000.0
+                )
+                for i in range(10)
+            )
+        )
+
+    respostas = asyncio.run(rajada())
+    assert sum(1 for r in respostas if r is not None) == 3
+
+
+def test_trava_resposta_vazia_devolve_a_vaga_do_teto_geral(banco, monkeypatch):
+    monkeypatch.setattr(travas, "RESPOSTAS_POR_MINUTO", 1)
+    banco.situacao = "nao_cadastrado"
+    assert responder_sem_ia("oi").texto
+    # Calado (1 texto por hora para número sem cadastro): a vaga volta.
+    assert responder_sem_ia("oi") is None
+    travas.limites._respostas_minuto.clear()
+    assert len(travas.limites._respostas_dia) == 1
+
+
+def test_trava_sem_cadastro_um_texto_por_hora_e_a_orientacao_a_parte(banco):
+    banco.situacao = "nao_cadastrado"
+    assert responder_sem_ia("oi").texto
+    assert responder_sem_ia("oi de novo", agora=1500.0) is None
+    assert "193" in responder_sem_ia("fogo", agora=1600.0).texto
+    assert responder_sem_ia("fogo", agora=1700.0) is None
+    assert responder_sem_ia("oi", agora=1000.0 + 3601).texto
+
+
+def test_trava_emergencia_depois_do_aviso_de_limite_e_registrada(banco):
+    """Achado D: depois do aviso "muitas mensagens", a emergência nova ainda é registrada."""
+    _dez_mensagens()
+    assert "muitas mensagens" in responder_sem_ia("oi").texto
+    resposta = responder_sem_ia("pegou fogo na cozinha", agora=1030.0)
+    assert "193" in resposta.texto
+    enviar(resposta)
+    assert len(banco.emergencias) == 1
+
+
+def test_trava_teto_de_chamadas_da_gemini_responde_sem_a_ia(banco):
+    for _ in range(travas.CHAMADAS_DA_IA_POR_MINUTO):
+        travas.limites.contar_chamadas_da_ia(1000.0, 1)
+    resposta = asyncio.run(
+        bot_agente.responder(
+            CELULAR, ["cheiro de gás na garagem"], modelo=FunctionModel(_sem_ia), agora=1000.0
+        )
+    )
+    assert "isqueiro" in resposta.texto
+    enviar(resposta)
+    assert len(banco.emergencias) == 1
+
+
+def test_trava_chamadas_da_gemini_sao_contadas(banco):
+    responder(Roteiro(([], "Oi!")), "oi")
+    assert len(travas.limites._chamadas_da_ia) == 1
+
+
+def test_trava_emergencia_reservada_antes_do_envio_nao_duplica(banco):
+    primeira = responder(Roteiro(([EMERGENCIA], "Bombeiros 193.")), "fogo na cozinha")
+    # A segunda resposta roda antes de a primeira ser enviada (lotes em paralelo).
+    segunda = responder(Roteiro(([EMERGENCIA], "Bombeiros 193.")), "socorro, fumaça", agora=1005.0)
+    enviar(primeira)
+    enviar(segunda)
+    assert len(banco.emergencias) == 1
+
+
+def test_trava_emergencia_que_nao_gravou_libera_a_proxima(banco, monkeypatch):
+    original = ferramentas.registrar_emergencia
+
+    def falha(*args, **kwargs):
+        raise ferramentas.ErroFerramentaBot("Escolha o condomínio.")
+
+    monkeypatch.setattr(ferramentas, "registrar_emergencia", falha)
+    enviar(responder(Roteiro(([EMERGENCIA], "Bombeiros 193.")), "cheiro de gás"))
+    monkeypatch.setattr(ferramentas, "registrar_emergencia", original)
+    enviar(responder(Roteiro(([EMERGENCIA], "Bombeiros 193.")), "cheiro de gás", agora=1100.0))
+    assert len(banco.emergencias) == 1
+
+
+def test_trava_ferramenta_reservou_e_o_filtro_esvaziou_o_texto_registra(banco):
+    """Achado A: a IA registrou, mas o texto saiu vazio do filtro. A emergência da ferramenta
+    é registrada, e a reserva não fica presa.
+    """
+    enviar(responder(Roteiro(([EMERGENCIA], "Será resolvido hoje.")), "tem fumaça no corredor"))
+    assert len(banco.emergencias) == 1
+
+
+def test_trava_ferramenta_reservou_sem_emergencia_no_relato_libera(banco):
+    """A ferramenta reservou, mas nada no relato é emergência e o texto saiu vazio: o bot
+    manda o aviso, não registra e libera a reserva.
+    """
+    resposta = responder(Roteiro(([EMERGENCIA], "Será resolvido hoje.")), "olá")
+    enviar(resposta)
+    assert banco.emergencias == []
+    assert travas.limites.reservar_emergencia(CELULAR, 1001.0)
+
+
+def test_trava_ia_que_falha_depois_de_reservar_libera_a_emergencia(banco):
+    chamadas = 0
+
+    def quebra(mensagens, info):
+        nonlocal chamadas
+        chamadas += 1
+        if chamadas == 1:
+            return ModelResponse(parts=[ToolCallPart(*EMERGENCIA)])
+        raise RuntimeError("503 UNAVAILABLE")
+
+    resposta = asyncio.run(
+        bot_agente.responder(
+            CELULAR, ["gás no corredor"], modelo=FunctionModel(quebra), agora=1000.0
+        )
+    )
+    # A reserva da ferramenta foi desfeita e o caminho sem a IA registra.
+    enviar(resposta)
+    assert len(banco.emergencias) == 1
+
+
+def test_trava_fila_de_horarios_tem_teto():
+    limites = travas.Limites()
+    limites.contar(CELULAR, 100_000, 1000.0)
+    assert len(limites._numeros[CELULAR].mensagens) == travas.POR_DIA + 1
+    assert limites.contar(CELULAR, 1, 1001.0) == "calar"
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Veja https://app.teste.golpe.com/x",
+        "Veja https://app.teste@golpe.com/login",
+        "Veja https://app.testex.com",
+        "Veja golpe.com/login",
+        "Veja bit.ly/abc",
+        "Veja evil.dev/login",
+        "Veja golpe.ai",
+        "Veja evil.com.",
+        "Veja sub.evil.com.br.",
+        "Veja EVIL.COM",
+        "Veja evil.Com",
+        "Veja _evil.com_",
+    ],
+)
+def test_trava_filtro_tira_link_parecido_com_o_do_app(texto: str):
+    filtrado = bot_agente.filtrar_resposta(texto)
+    assert filtrado.startswith("Veja")
+    assert not any(parte in filtrado.lower() for parte in ("golpe", "evil", "bit.ly", "testex"))
+
+
+def test_trava_filtro_mantem_o_link_do_app_e_numeros_com_ponto():
+    texto = "Chamado 128: http://app.teste/minhas-ocorrencias. Custou 1.000 reais na vaga 12."
+    assert bot_agente.filtrar_resposta(texto) == texto
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Combinado.Me avise depois.",
+        "Escreva para contato@condo.com.br amanhã cedo.",
+        "Valor de R$ 1.500,00 no bloco 2.A.",
+        "Veja HTTP://APP.TESTE/minhas-ocorrencias",
+    ],
+)
+def test_trava_filtro_nao_corta_texto_normal(texto: str):
+    assert bot_agente.filtrar_resposta(texto) == texto
+
+
+def test_trava_filtro_link_malformado_sai_sem_erro():
+    assert bot_agente.filtrar_resposta("Veja https://[abc agora") == "Veja  agora"
+
+
+def test_trava_filtro_dominio_e_rapido():
+    import time
+
+    inicio = time.perf_counter()
+    travas.tirar_links_de_fora("a." * 5000)
+    assert time.perf_counter() - inicio < 0.5
+
+
+def test_trava_filtro_sem_app_url_tira_todo_link(monkeypatch):
+    monkeypatch.setattr(settings, "app_url", "")
+    assert bot_agente.filtrar_resposta("Veja http://qualquer.coisa/x") == "Veja"
+
+
+def test_trava_filtro_poupa_a_orientacao_de_emergencia():
+    texto = "Saia com urgência do apartamento. Bombeiros 193. Tem prioridade alta."
+    assert bot_agente.filtrar_resposta(texto) == "Saia com urgência do apartamento. Bombeiros 193."
+
+
+def test_ferramenta_escrita_como_texto_conta_como_falha_da_ia(banco):
+    """Visto no teste com a Gemini (08/12): a chamada da ferramenta veio como texto, com o id
+    do condomínio, e finish_reason "stop". Não sai: vira a orientação fixa e o registro.
+    """
+    texto = (
+        "っき(registrar_emergencia(condominio_id='00000000-0000-0000-0000-00000000c001',"
+        "descricao='pessoa presa no elevador')"
+    )
+    resposta = responder(Roteiro(([], texto)), "meu filho tá preso no elevador")
+    assert "registrar_emergencia" not in resposta.texto
+    assert "00000000-" not in resposta.texto
+    assert "alarme" in resposta.texto
+    enviar(resposta)
+    assert len(banco.emergencias) == 1
+
+
+def test_trava_emergencia_acima_do_limite_consulta_o_banco_no_maximo_a_cada_10_minutos(banco):
+    banco.situacao = "nao_cadastrado"
+    _dez_mensagens()
+    consultas = banco.consultas
+    for segundo in range(0, 300, 5):
+        responder_sem_ia("fogo", agora=1000.0 + segundo)
+    assert banco.consultas - consultas == 1
+
+
+def test_trava_sem_cadastro_acima_do_limite_orientacao_uma_vez_por_hora(banco):
+    banco.situacao = "nao_cadastrado"
+    _dez_mensagens()
+    respostas = [responder_sem_ia("fogo", agora=1000.0 + minuto * 60) for minuto in range(50)]
+    assert sum(1 for r in respostas if r is not None) == 1

@@ -26,6 +26,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 from app import alerta
+from app import bot_travas as travas
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -122,7 +123,11 @@ class Ritmo:
             return False
 
         conversa = self._conversas.setdefault(celular, _Conversa())
-        conversa.pendentes.append(texto)
+        # SQUAD1-148: cada mensagem vale até 1.000 caracteres e um lote guarda as 20 últimas,
+        # para mensagens gigantes não encherem a memória enquanto a pessoa ainda escreve. As
+        # últimas, e não as primeiras: a mais nova pode ser a emergência.
+        conversa.pendentes.append(texto[: travas.TAMANHO_MAXIMO])
+        del conversa.pendentes[: -travas.MENSAGENS_POR_LOTE]
         # Chegou outra mensagem: a espera recomeça.
         if conversa.tarefa and not conversa.tarefa.done():
             conversa.tarefa.cancel()
