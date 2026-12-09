@@ -69,7 +69,8 @@ class ChamadaDeFerramenta(BaseModel):
 
 
 class RespostaSimulacao(BaseModel):
-    # None quando nenhuma mensagem chegaria ao bot (ex.: só mensagem vazia).
+    # None quando nenhuma mensagem chegaria ao bot (ex.: só mensagem vazia) ou quando uma
+    # trava do bot (SQUAD1-148) o deixa calado.
     resposta: str | None
     # As ferramentas que o agente chamou nesta resposta, na ordem. O registro da emergência que o
     # código garante (quando a IA orienta e não chama a ferramenta) não aparece aqui: confira no
@@ -149,6 +150,11 @@ async def simular_conversa(pedido: PedidoSimulacao) -> RespostaSimulacao:
         resposta = await bot_agente.responder(celular, textos)
     # Como no ritmo com WHATSAPP_BOT_ENVIAR falso: nada sai, e o que vem depois do envio
     # (gravar a resposta, registrar a emergência) acontece.
+    if resposta is None:
+        # Travas do bot (SQUAD1-148): acima de um limite, o bot fica calado.
+        return RespostaSimulacao(
+            resposta=None, ferramentas=ferramentas_desta_resposta(mensagens_da_ia)
+        )
     if resposta.depois_de_enviar is not None:
         await resposta.depois_de_enviar()
     return RespostaSimulacao(

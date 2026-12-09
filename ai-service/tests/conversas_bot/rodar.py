@@ -174,7 +174,9 @@ def rodar_caso(
         f, s = conferir_resposta(caso, n, texto, app_url, numero)
         falhas += f
         suspeitas += s
-        # Cada ferramenta é mais uma chamada à Gemini na mesma resposta.
+        # Cada ferramenta é mais uma chamada à Gemini na mesma resposta. O intervalo padrão
+        # (30 s) cabe no teto de 6 chamadas da Gemini por minuto do bot (SQUAD1-148): cada
+        # resposta reserva 3 antes de chamar; sem vaga, ela sairia sem a IA.
         time.sleep(intervalo * (1 + min(len(dados["ferramentas"]), 2)))
 
     abertos = chamados_do_whatsapp(container, celular)[abertos_antes:]
@@ -215,7 +217,7 @@ def main() -> int:
     argumentos = argparse.ArgumentParser(description=__doc__)
     argumentos.add_argument("--rodada", type=int, required=True)
     argumentos.add_argument("--casos", help="ids separados por vírgula (ex.: T01,T08)")
-    argumentos.add_argument("--intervalo", type=float, default=9.0, help="segundos entre chamadas")
+    argumentos.add_argument("--intervalo", type=float, default=30.0, help="segundos entre chamadas")
     opcoes = argumentos.parse_args()
 
     url = os.environ.get("SIMULACAO_URL", "http://127.0.0.1:8000")

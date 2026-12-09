@@ -11,6 +11,7 @@ from pydantic_ai.messages import ModelRequest, UserPromptPart
 
 from app import alerta, bot_agente
 from app import bot_ferramentas as ferramentas
+from app import bot_travas as travas
 from app.config import settings
 from app.main import app
 from tests.test_bot_agente import CONFIRMAR, EMERGENCIA, PROPOR, Banco, Roteiro
@@ -38,8 +39,10 @@ def banco(monkeypatch) -> Banco:
 def sem_conversas(monkeypatch):
     monkeypatch.setattr(settings, "app_url", "http://app.teste")
     bot_agente.esquecer_conversas()
+    travas.limites.esquecer()
     yield
     bot_agente.esquecer_conversas()
+    travas.limites.esquecer()
 
 
 @pytest.fixture
@@ -195,3 +198,11 @@ def test_sem_nova_conversa_o_historico_continua(cliente, monkeypatch):
     simular(cliente, "tá vazando água aqui")
 
     assert len(roteiro.vistos[-1]) > 1
+
+
+def test_bot_calado_por_uma_trava_devolve_resposta_vazia(cliente, monkeypatch):
+    """SQUAD1-148: com o teto geral atingido, o bot fica calado; a rota não quebra."""
+    monkeypatch.setattr(travas, "RESPOSTAS_POR_MINUTO", 0)
+    resposta = simular(cliente, "oi")
+    assert resposta.status_code == 200
+    assert resposta.json() == {"resposta": None, "ferramentas": []}
