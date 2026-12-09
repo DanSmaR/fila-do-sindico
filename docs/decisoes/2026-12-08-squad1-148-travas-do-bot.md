@@ -3,7 +3,6 @@
 Data: 08/12/2026
 
 As travas novas ficam em `ai-service/app/bot_travas.py` e são usadas pelo agente do bot (`app/bot_agente.py`, SQUAD1-141) e pela rota `POST /whatsapp` (`app/whatsapp.py`).
-Esta PR depende da #97 (SQUAD1-141).
 
 ## Decisões
 
@@ -69,3 +68,9 @@ Os testes ficam em `ai-service/tests/test_bot_agente.py`, `test_whatsapp.py` e `
 - O filtro de domínio sem http conhece uma lista de terminações (.com, .br, .ly, .dev e outras): um domínio de terminação rara passa. As de 2 letras (.br, .me, .ai) só valem em minúsculas, para "Combinado.Me avise" não virar link. Texto sem espaço depois do ponto ("Obrigado.com certeza") pode perder um pedaço.
 - O teto de 6 chamadas da Gemini conta pedidos, não tentativas: com a Gemini instável, cada pedido pode virar 2 tentativas (o serviço tenta mais 1 vez no erro 503), e o bot pode chegar a 12 chamadas por minuto.
 - O filtro de prioridade e prazo olha palavras: pode tirar uma frase inofensiva ("o síndico já foi avisado com urgência") ou deixar passar uma promessa escrita de outro jeito.
+
+## Demo (SQUAD1-150)
+
+- O `reset_demo.sql` não zera as contagens do bot, que ficam em memória. Num ensaio repetido dentro de 1 hora, a mesma emergência do mesmo número recebe a orientação, mas não vira outro Urgente nem outro alerta; e muitos ensaios no mesmo dia podem passar das 100 mensagens do número. Depois do último ensaio, reinicie o serviço no Render (zera as contagens e as conversas guardadas).
+- Demo na stage: os números de quem vai falar com o bot precisam estar em `WHATSAPP_NUMEROS_PERMITIDOS` no Render da stage, senão o bot ignora as mensagens em silêncio.
+- Os moradores do seed têm celulares fictícios (`55 11 9 0000-xxxx`). Se um deles existir de verdade e a base da demo estiver na prod, o dono seria reconhecido pelo bot como aquele morador. A faixa não deve estar atribuída, mas fica o registro.
