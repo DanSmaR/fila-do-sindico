@@ -372,12 +372,14 @@ def test_contexto_do_cadastro_vai_para_o_agente(banco):
 
 def test_instrucoes_pedem_ponto_de_referencia_em_area_grande(banco):
     """SQUAD1-161: "vazamento na garagem" pede uma referência (uma vez só) antes de propor."""
-    roteiro = Roteiro(([], "Em qual subsolo, perto de qual vaga?"))
+    roteiro = Roteiro(([], "Perto de qual vaga, mais ou menos?"))
     responder(roteiro, "vazamento na garagem")
     instrucoes = roteiro.instrucoes[0] or ""
     assert "área grande sem referência" in instrucoes
     assert "pergunte UMA vez por um ponto de referência" in instrucoes
     assert "sem perguntar de novo" in instrucoes
+    assert "pergunte só pelo que a pessoa consegue ver" in instrucoes
+    assert "Em qual subsolo" not in instrucoes
     assert "só pergunte: não chame propor_chamado" in instrucoes
     assert "nunca vem antes da orientação" in instrucoes
 

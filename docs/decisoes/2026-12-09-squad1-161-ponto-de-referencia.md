@@ -11,7 +11,7 @@ Numa garagem com vários subsolos, ou numa área grande, o síndico não sabe on
 
 | Decisão | Por quê |
 | --- | --- |
-| Quando o local é uma área grande sem referência, o bot pergunta **uma vez** por um ponto de referência: andar ou subsolo, vaga, bloco ou perto de quê | O síndico precisa saber onde ir |
+| Quando o local é uma área grande sem referência, o bot pergunta **uma vez** por um ponto de referência: vaga, bloco, andar ou perto de quê ("Perto de qual vaga, mais ou menos?"). Não supõe como é o lugar: a pergunta não fala em subsolo, porque nem toda garagem é no subsolo | O síndico precisa saber onde ir |
 | Se a pessoa não souber ou não quiser dizer, o bot propõe o chamado com o local que ela deu, sem perguntar de novo | Não irritar quem não sabe explicar |
 | A IA decide pelo bom senso o que é área grande. As instruções dão exemplos: garagem, subsolo, estacionamento, jardim, área de lazer, corredor ou bloco sem o andar | Uma lista fechada deixaria de fora o que não estivesse nela |
 | Local que já é preciso ("perto da vaga 12", "elevador social", "salão de festas") não pede mais nada | Não perguntar o que a pessoa já disse |
@@ -24,6 +24,7 @@ Numa garagem com vários subsolos, ou numa área grande, o síndico não sabe on
 | --- | --- |
 | `test_instrucoes_pedem_ponto_de_referencia_em_area_grande` | A regra vai nas instruções do agente |
 | Gemini de verdade, 09/12, 1 rodada | "vazamento na garagem" pediu o subsolo e a vaga; depois de "não sei", propôs com "Garagem" sem insistir; "perto da vaga 12" não pediu nada; "fumaça na garagem" teve a orientação e o registro de emergência |
+| Gemini de verdade, 09/12, depois de tirar o subsolo da pergunta (1 chamada) | "vazamento na garagem" teve "Perto de qual vaga, mais ou menos?", e desta vez sem montar o rascunho |
 
 ## Riscos conhecidos
 
