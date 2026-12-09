@@ -290,3 +290,35 @@ def test_sem_horario_vai_para_o_ritmo_com_none(ritmo_falso):
 def test_sem_celular_sem_texto_proprio_chip_ou_grupo_nao_vao_para_o_ritmo(ritmo_falso, payload):
     assert enviar_evolution(payload).status_code == 202
     assert ritmo_falso.recebidas == []
+
+
+# --- Mídia para o agente (SQUAD1-141, regra 7) --------------------------------
+
+
+@pytest.mark.parametrize(
+    ("mensagem", "esperado"),
+    [
+        ({"audioMessage": {"mimetype": "audio/ogg", "seconds": 4}}, "[audio sem legenda]"),
+        ({"imageMessage": {"mimetype": "image/jpeg"}}, "[imagem sem legenda]"),
+        (
+            {"imageMessage": {"caption": "Portão quebrado", "mimetype": "image/jpeg"}},
+            "[imagem com legenda] Portão quebrado",
+        ),
+        ({"stickerMessage": {"mimetype": "image/webp"}}, "[figurinha sem legenda]"),
+    ],
+)
+def test_midia_vai_para_o_ritmo_com_a_marca(ritmo_falso, mensagem: dict, esperado: str):
+    assert enviar_evolution(evento_evolution(message=mensagem)).status_code == 202
+    assert [r[1] for r in ritmo_falso.recebidas] == [esperado]
+
+
+@pytest.mark.parametrize(
+    "mensagem",
+    [
+        {"reactionMessage": {"text": "👍", "key": {"id": "X"}}},
+        {"protocolMessage": {"type": 0, "key": {"id": "X"}}},
+    ],
+)
+def test_reacao_e_mensagem_apagada_nao_vao_para_o_ritmo(ritmo_falso, mensagem: dict):
+    assert enviar_evolution(evento_evolution(message=mensagem)).status_code == 202
+    assert ritmo_falso.recebidas == []

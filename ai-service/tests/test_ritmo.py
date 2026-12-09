@@ -3,7 +3,7 @@
 import asyncio
 import logging
 
-from app.ritmo import IDADE_MAXIMA_SEGUNDOS, Ritmo
+from app.ritmo import IDADE_MAXIMA_SEGUNDOS, Resposta, Ritmo
 
 CELULAR = "+5511999998888"
 OUTRO = "+5511977776666"
@@ -220,3 +220,66 @@ def test_envio_divide_a_vez_com_o_alerta(monkeypatch):
     ritmo.enviar_com_intervalo(OUTRO, "segunda")
 
     assert momentos[1] - momentos[0] >= alerta.INTERVALO_SEGUNDOS
+
+
+# --- Resposta do agente (SQUAD1-141) ------------------------------------------
+
+
+def _ritmo_com_resposta(eventos: list[str], *, envio_ligado: bool = True, enviar=None) -> Ritmo:
+    async def depois() -> None:
+        eventos.append("depois")
+
+    async def responder(celular: str, mensagens: list[str]) -> Resposta:
+        return Resposta("Bombeiros 193.", depois)
+
+    def enviar_padrao(para: str, texto: str) -> None:
+        eventos.append("enviou")
+
+    return Ritmo(
+        espera=lambda: 0,
+        responder=responder,
+        enviar=enviar or enviar_padrao,
+        envio_ligado=lambda: envio_ligado,
+        agora=lambda: AGORA,
+    )
+
+
+def test_depois_de_enviar_roda_depois_do_envio():
+    eventos: list[str] = []
+
+    async def cenario():
+        ritmo = _ritmo_com_resposta(eventos)
+        ritmo.receber(CELULAR, "gás", "M1", AGORA)
+        await ritmo.aguardar()
+
+    asyncio.run(cenario())
+    assert eventos == ["enviou", "depois"]
+
+
+def test_depois_de_enviar_roda_tambem_fora_da_prod():
+    eventos: list[str] = []
+
+    async def cenario():
+        ritmo = _ritmo_com_resposta(eventos, envio_ligado=False)
+        ritmo.receber(CELULAR, "gás", "M1", AGORA)
+        await ritmo.aguardar()
+
+    asyncio.run(cenario())
+    assert eventos == ["depois"]
+
+
+def test_depois_de_enviar_roda_mesmo_se_o_envio_falhar(caplog):
+    """A emergência é gravada mesmo que a Evolution recuse: o síndico recebe o alerta."""
+    eventos: list[str] = []
+
+    def enviar_com_erro(para: str, texto: str) -> None:
+        raise RuntimeError("Evolution fora do ar")
+
+    async def cenario():
+        ritmo = _ritmo_com_resposta(eventos, enviar=enviar_com_erro)
+        ritmo.receber(CELULAR, "gás", "M1", AGORA)
+        await ritmo.aguardar()
+
+    asyncio.run(cenario())
+    assert eventos == ["depois"]
+    assert "Falha ao responder no WhatsApp" in caplog.text

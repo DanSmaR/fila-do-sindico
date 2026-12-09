@@ -48,6 +48,7 @@ Na `develop`, o serviço roda só local.
     `APP_URL`: o endereço do front do mesmo ambiente, para o link.
   - `WHATSAPP_BOT_ENVIAR`: `true` só na prod; na stage fica `false` (a resposta do bot fica só no log).
     `WHATSAPP_ESPERA_SEGUNDOS`: quanto o bot espera depois da última mensagem (padrão 4).
+    `LLM_MODELO_BOT` e `LLM_TIMEOUT_BOT_SEGUNDOS`: modelo do agente do bot e o tempo limite de uma resposta (padrões `gemini-3.5-flash-lite` e 30 s).
 - **Dorme depois de 15 minutos sem uso** e leva cerca de 1 minuto para voltar. Antes de uma
   demo, abra <https://fila-do-sindico-31lo.onrender.com/health> para acordá-lo.
 
@@ -153,8 +154,16 @@ Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
    O bot espera `WHATSAPP_ESPERA_SEGUNDOS` depois da última mensagem do mesmo celular e responde uma vez só, com todas juntas.
    O envio divide a vez com o alerta: no mínimo 3 s entre mensagens do chip.
    Com `WHATSAPP_BOT_ENVIAR` falso (local e stage), a resposta fica só no log.
-   Até o agente do bot (`SQUAD1-141`) existir, não há resposta: o log mostra quantas mensagens foram juntadas.
-7. Antes de qualquer demo, chame `GET /health` para acordar o serviço no plano Free do Render.
+   Foto, áudio, vídeo, documento e figurinha vão com uma marca (`[audio sem legenda]`, `[imagem com legenda] ...`), para o agente pedir que a pessoa escreva.
+   Reação e mensagem apagada não vão.
+7. Quem responde é o agente do bot (`app/bot_agente.py`, `SQUAD1-141`).
+   Ele procura o celular no cadastro antes da IA e só grava pelas ferramentas da `SQUAD1-142`.
+   Só morador aprovado fala com a IA; pendente e número sem cadastro recebem um texto fixo.
+   Abrir chamado é em dois passos: o rascunho e, numa resposta seguinte, a confirmação.
+   Emergência (gás, fogo, fumaça, pessoa presa) de morador aprovado é registrada depois de a orientação sair; se a IA orientou e não registrou, o código registra.
+   Se a IA falhar, emergência recebe a orientação fixa da regra 15; o resto recebe o aviso com o link do app.
+   Regras em `docs/decisoes/2026-12-08-squad1-141-agente-do-bot.md`.
+8. Antes de qualquer demo, chame `GET /health` para acordar o serviço no plano Free do Render.
 
 ## Classificação
 

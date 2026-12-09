@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     # resposta fica só no log.
     whatsapp_espera_segundos: float = 4.0
     whatsapp_bot_enviar: bool = False
+    # Agente do bot (SQUAD1-141): o modelo da Gemini que conversa com o morador e o tempo limite
+    # de uma resposta inteira, contando as ferramentas. Passou disso, o bot manda o aviso de falha.
+    llm_modelo_bot: str = "gemini-3.5-flash-lite"
+    llm_timeout_bot_segundos: float = 30.0
 
     # Alerta de urgente pelo WhatsApp (SQUAD1-115). Falso em local e stage: o alerta só fica
     # registrado como simulado. Só o Render da prod liga, para o chip mandar pouco.

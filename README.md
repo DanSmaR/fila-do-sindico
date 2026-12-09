@@ -195,7 +195,7 @@ Na `develop` não há serviço no Render: o ai-service roda local, com o Supabas
   | `SUPABASE_SECRET_KEY` | Chave secreta (`sb_secret_...`) desse mesmo projeto, em *Project Settings → API Keys*: o webhook lê a ocorrência e grava a classificação com ela. Só no Render, nunca no front nem no repositório |
   | `LLM_API_KEY` | Chave da Gemini (Google AI Studio). **Obrigatória:** vazia, o serviço nem chama a Gemini e classifica tudo pelas regras provisórias, sem aviso no log (origem `regra`) |
 
-  Os opcionais (`LLM_MODELO_DECISAO`, `LLM_TIMEOUT_SEGUNDOS`, `LLM_MODELO_JUSTIFICATIVA`, `LLM_TIMEOUT_JUSTIFICATIVA_SEGUNDOS`) só entram se o valor for diferente do padrão do `ai-service/.env.example`.
+  Os opcionais (`LLM_MODELO_DECISAO`, `LLM_TIMEOUT_SEGUNDOS`, `LLM_MODELO_JUSTIFICATIVA`, `LLM_TIMEOUT_JUSTIFICATIVA_SEGUNDOS`, `LLM_MODELO_BOT`, `LLM_TIMEOUT_BOT_SEGUNDOS`) só entram se o valor for diferente do padrão do `ai-service/.env.example`.
 
 - **Depois de cada promoção**, confira no log do deploy (*Checking out commit ...*) se o Render pegou o último commit da branch.
   Se não pegou, use *Manual Deploy → Deploy latest commit* e veja se o *Auto-Deploy* está ligado.
