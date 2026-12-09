@@ -61,6 +61,7 @@ Não liste migrações aqui: toda PR com migração mexeria no mesmo parágrafo.
 | `decisoes_responsavel` | Cada decisão do síndico sobre quem resolve: `resultado` (`enviou_sugerido`, `trocou`, `assumiu` ou `sem_sugestao`), `sugestao_id`, `funcionario_id` (nulo em `assumiu`) e `autor_id`. Só inserção; para medir os acertos da IA, vale a primeira de cada ocorrência |
 | `responsaveis_gestor` | Síndico responsável pela ocorrência ("Eu cuido"): `gestor_id`, no máximo um por ocorrência. Um gatilho apaga a linha quando o status muda para `novo` ou `delegado`; em `concluido` ela fica. O funcionário responsável continua em `delegacoes` |
 | `embeddings_ocorrencia` | Vetor de 768 dimensões (`extensions.vector(768)`, `pgvector`) de cada ocorrência para busca de casos parecidos (SQUAD1-108): `ocorrencia_id`, `condominio_id`, `embedding`, `modelo`, `com_conclusao`, `updated_at`. Sem acesso direto pela API; leitura e escrita só por funções |
+| `avisos_morador` | Avisos no WhatsApp ao morador quando a ocorrência é encaminhada ou concluída (`SQUAD1-130`): chave única `(ocorrencia_id, tipo)` (`encaminhada` / `concluida`), `situacao` (`pendente`, `enviando`, `enviado`, `simulado`, `falha`), `mensagens` e `dia_reserva` compartilhados na cota diária do chip; leitura só para o gestor ativo do condomínio |
 
 Ainda não existem: `conversas` e `mensagens` (chat) e a escrita de anexos (entram com as
 histórias que usam). A ocorrência é criada só pelas funções `registrar_ocorrencia` (morador) e
@@ -200,6 +201,10 @@ no encerramento.
 | `gravar_embedding_ocorrencia(p_ocorrencia_id, p_embedding, p_modelo, p_com_conclusao)` | só a `service_role` (o ai-service). Valida vetor real de 768 dimensões, sem `NaN`/infinitos nem vetor nulo, e grava ou substitui o embedding da ocorrência em `embeddings_ocorrencia` (`p_com_conclusao` opcional, padrão `false`) |
 | `gravar_sugestao_funcionario(p_ocorrencia_id, p_funcionario_id, p_motivo)` | só a `service_role` (o ai-service; o front nunca chama). Só com a ocorrência em `novo`. `p_funcionario_id` nulo quando ninguém serve; senão, precisa estar ativo e ser do mesmo condomínio. `p_motivo` é obrigatório, até 800 caracteres. Cada chamada grava outra linha em `sugestoes_funcionario` e devolve o `id` |
 | `ocorrencias_sem_embedding(p_limite)` | só a `service_role` (o ai-service). Lista até `p_limite` (padrão 20, teto 100) `id`s de ocorrências criadas há mais de 2 minutos que ainda não têm embedding ou já estão concluídas com `com_conclusao = false`, das mais antigas para as mais novas |
+| `dados_do_aviso_morador(p_aviso_id)` | só a `service_role` (`ai-service`, `SQUAD1-130`). Devolve situação, tipo (`encaminhada`/`concluida`), condomínio, título curto seguro, celular do morador e consumo diário no fuso de São Paulo; nunca expõe prioridade, número, relato, funcionário nem comentário |
+| `reservar_aviso_morador(p_aviso_id, p_mensagens, p_limite_do_dia)` | só a `service_role` (`ai-service`, `SQUAD1-130`). Em `READ COMMITTED`, trava a cota global com `alertas_urgentes` (`pg_advisory_xact_lock(106, 1)`) e reserva o envio atômico (`ok`, `ocupado` ou `limite`) |
+| `registrar_aviso_morador(p_aviso_id, p_situacao, p_detalhe, p_mensagens)` | só a `service_role` (`ai-service`, `SQUAD1-130`). Registra `enviado`, `simulado` ou `falha` respeitando as transições de `avisos_morador` |
+| `listar_avisos_morador_parados(p_situacao)` | só a `service_role` (`ai-service`, `SQUAD1-130`). Lista avisos `pendente` ou `enviando` parados há mais de 5 minutos para conferência/recuperação |
 
 ## Estado atual
 
