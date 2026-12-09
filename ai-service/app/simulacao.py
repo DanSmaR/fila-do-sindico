@@ -4,8 +4,8 @@ Recebe o celular e as mensagens que a pessoa mandaria e devolve o que o bot resp
 ferramentas que o agente chamou, sem mandar nada pelo WhatsApp. Serve para rodar as conversas
 de teste da S4.1 (T01 a T21) sem gastar o chip.
 
-- Só existe com BOT_SIMULACAO verdadeiro (local e stage). Desligada, responde 404, antes de
-  conferir o segredo.
+- Só existe com BOT_SIMULACAO verdadeiro (só no local) e WHATSAPP_BOT_ENVIAR falso (nunca na
+  prod). Desligada, responde 404, antes de conferir o segredo.
 - Pede o mesmo X-Webhook-Secret do POST /whatsapp.
 - As mensagens de uma chamada são as que o ritmo juntaria (SQUAD1-143): o bot responde uma vez.
   A conversa continua na chamada seguinte do mesmo celular, como no WhatsApp; nova_conversa
@@ -79,8 +79,10 @@ class RespostaSimulacao(BaseModel):
 
 
 def conferir_simulacao_ligada() -> None:
-    """Desligada (prod), a rota não existe para quem chama."""
-    if not settings.bot_simulacao:
+    """Desligada, a rota não existe para quem chama. Com o envio do bot ligado (o sinal de
+    prod), também não, mesmo que BOT_SIMULACAO tenha ficado verdadeiro por engano.
+    """
+    if not settings.bot_simulacao or settings.whatsapp_bot_enviar:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not Found")
 
 
@@ -150,8 +152,9 @@ async def simular_conversa(pedido: PedidoSimulacao) -> RespostaSimulacao:
         resposta = await bot_agente.responder(celular, textos)
     # Como no ritmo com WHATSAPP_BOT_ENVIAR falso: nada sai, e o que vem depois do envio
     # (gravar a resposta, registrar a emergência) acontece.
-    if resposta is None:
-        # Travas do bot (SQUAD1-148): acima de um limite, o bot fica calado.
+    if resposta is None or not resposta.texto:
+        # Travas do bot (SQUAD1-148): acima de um limite, o bot fica calado. Como no ritmo, sem
+        # texto nada vem depois do envio.
         return RespostaSimulacao(
             resposta=None, ferramentas=ferramentas_desta_resposta(mensagens_da_ia)
         )

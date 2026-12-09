@@ -19,7 +19,7 @@ import time
 from datetime import date
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 import httpx
 
@@ -221,6 +221,10 @@ def main() -> int:
     opcoes = argumentos.parse_args()
 
     url = os.environ.get("SIMULACAO_URL", "http://127.0.0.1:8000")
+    # Só no local: o roteiro manda o segredo do webhook e cria chamados e emergências de verdade.
+    if urlsplit(url).hostname not in ("127.0.0.1", "localhost", "::1"):
+        print(f"SIMULACAO_URL precisa ser local (127.0.0.1 ou localhost), não {url}")
+        return 2
     segredo = os.environ["EVOLUTION_WEBHOOK_SECRET"]
     # Obrigatório: o container do banco da stack de teste, nunca o do banco local principal.
     container = os.environ["SIMULACAO_DB_CONTAINER"]

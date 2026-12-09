@@ -50,8 +50,7 @@ def cliente(monkeypatch, banco) -> TestClient:
     monkeypatch.setattr(settings, "bot_simulacao", True)
     monkeypatch.setattr(settings, "evolution_webhook_secret", SEGREDO)
     monkeypatch.setattr(settings, "llm_api_key", "gemini-simulado")
-    # Mesmo com o envio do bot ligado, a simulação não manda nada.
-    monkeypatch.setattr(settings, "whatsapp_bot_enviar", True)
+    monkeypatch.setattr(settings, "whatsapp_bot_enviar", False)
 
     def nao_envia(*_args, **_kwargs):
         raise AssertionError("a simulação mandou mensagem pelo WhatsApp")
@@ -81,6 +80,18 @@ def ultima_mensagem_da_pessoa(roteiro: Roteiro) -> str:
 @pytest.mark.parametrize("cabecalhos", [{}, {"X-Webhook-Secret": SEGREDO}])
 def test_desligada_responde_404_mesmo_com_o_segredo(cliente, monkeypatch, cabecalhos):
     monkeypatch.setattr(settings, "bot_simulacao", False)
+    resposta = cliente.post(
+        "/bot/simular",
+        json={"celular": CELULAR, "mensagens": [{"texto": "oi"}]},
+        headers=cabecalhos,
+    )
+    assert resposta.status_code == 404
+
+
+@pytest.mark.parametrize("cabecalhos", [{}, {"X-Webhook-Secret": SEGREDO}])
+def test_com_o_envio_do_bot_ligado_responde_404(cliente, monkeypatch, cabecalhos):
+    """Revisão de segurança (09/12): BOT_SIMULACAO esquecido na prod não abre a rota."""
+    monkeypatch.setattr(settings, "whatsapp_bot_enviar", True)
     resposta = cliente.post(
         "/bot/simular",
         json={"celular": CELULAR, "mensagens": [{"texto": "oi"}]},

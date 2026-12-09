@@ -51,7 +51,7 @@ Na `develop`, o serviço roda só local.
     `WHATSAPP_BOT_LIGADO`: `false` desliga o bot (texto fixo, sem a Gemini e sem o banco).
     `WHATSAPP_NUMEROS_PERMITIDOS`: fora da prod, só esses números falam com o bot (separados por vírgula; vazio, ninguém).
     `LLM_MODELO_BOT` e `LLM_TIMEOUT_BOT_SEGUNDOS`: modelo do agente do bot e o tempo limite de uma resposta (padrões `gemini-3.5-flash-lite` e 30 s).
-    `BOT_SIMULACAO`: `true` na stage só enquanto testa o bot; na prod, `false` (veja "Simulação do bot").
+    `BOT_SIMULACAO`: `false` na stage e na prod; `true` só no local (veja "Simulação do bot").
 - **Dorme depois de 15 minutos sem uso** e leva cerca de 1 minuto para voltar. Antes de uma
   demo, abra <https://fila-do-sindico-31lo.onrender.com/health> para acordá-lo.
 
@@ -167,7 +167,7 @@ Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
 Rota `POST /bot/simular` para testar o bot sem mandar mensagem pelo WhatsApp (`SQUAD1-144`).
 Regras em `docs/decisoes/2026-12-08-squad1-144-testes-do-bot.md`.
 
-1. Só existe com `BOT_SIMULACAO=true` (local e stage).
+1. Só existe com `BOT_SIMULACAO=true` (só no local, numa stack de teste) e `WHATSAPP_BOT_ENVIAR=false` (nunca na prod).
    Desligada, responde **404**, antes de conferir o segredo.
 2. Pede o mesmo `X-Webhook-Secret` do `POST /whatsapp` (`EVOLUTION_WEBHOOK_SECRET`). Sem ele: **401**.
 3. Corpo: `{"celular": "5511999998888", "mensagens": [{"texto": "...", "midia": "nenhuma"}], "nova_conversa": false}`.
