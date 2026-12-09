@@ -25,7 +25,12 @@ from app.titulo import (
 FRASE = "Cheiro de gás é risco de explosão e pede ação na hora."
 RELATO_LONGO = (
     "Está saindo um cheiro muito forte de gás no corredor do terceiro andar desde a manhã, "
-    "perto da porta da escada de incêndio"
+    "perto da porta da escada de incêndio. Quando cheguei do trabalho, senti o cheiro assim "
+    "que saí do elevador. Voltei ao corredor alguns minutos depois e o cheiro continuava no "
+    "mesmo ponto, mais forte perto da escada. No segundo andar, não percebi nada parecido. "
+    "Uma vizinha que passou pelo corredor também sentiu o cheiro e comentou que ele já estava "
+    "lá quando saiu mais cedo. Avisei a portaria e registrei a ocorrência para indicar onde "
+    "o cheiro estava mais forte e desde quando foi percebido."
 )
 
 
@@ -133,7 +138,7 @@ def test_corte_mantem_a_palavra_que_termina_no_limite():
 
 
 def test_titulo_da_ia_sem_ponto_final():
-    assert titulo_final("Portão da garagem quebrado.", "texto") == "Portão da garagem quebrado"
+    assert titulo_final("Cheiro de gás no corredor.", RELATO_LONGO) == "Cheiro de gás no corredor"
 
 
 def test_primeiras_palavras_cortam_entre_palavras_com_reticencias():
@@ -204,6 +209,12 @@ def test_titulo_vazio_da_ia_usa_as_primeiras_palavras():
     assert titulo_final("   ", "Portão da garagem não fecha") == "Portão da garagem não fecha"
 
 
+def test_relato_curto_fica_inteiro_mesmo_se_a_ia_devolver_um_titulo():
+    assert titulo_final("Vazamento", "Há um vazamento na tubulação da garagem.") == (
+        "Há um vazamento na tubulação da garagem"
+    )
+
+
 # --- Relato com dados pessoais ------------------------------------------------------
 
 
@@ -233,7 +244,7 @@ def test_primeiras_palavras_tiram_dados_pessoais(relato, esperado):
 
 
 def test_titulo_da_ia_passa_pela_mesma_limpeza():
-    assert titulo_final("Vazamento no apto 302", "texto") == "Vazamento no"
+    assert titulo_final("Vazamento no apto 302", RELATO_LONGO) == "Vazamento no"
 
 
 def test_titulo_da_ia_so_com_dado_pessoal_usa_as_primeiras_palavras():

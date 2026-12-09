@@ -64,9 +64,8 @@ _SIGNIFICADOS = "\n".join(
 
 INSTRUCOES = f"""\
 Você ajuda o síndico de um condomínio a entender a fila de ocorrências.
-Recebe uma ocorrência e a urgência que já foi decidida para ela. Escreva duas coisas: a frase
-que explica por que ela tem essa urgência e um título curto para a ocorrência. Não questione a
-urgência e não sugira outra.
+Recebe uma ocorrência e a urgência que já foi decidida para ela. Escreva a frase que explica
+essa urgência e gere um título curto se for solicitado. Não questione a urgência e não sugira outra.
 
 Regras da frase:
 - Uma frase só, em português do Brasil, com até {LIMITE_CARACTERES} caracteres.
@@ -91,11 +90,21 @@ O que cada urgência significa:
 
 
 def montar_pergunta(descricao: str, local: str | None, urgencia: Urgencia) -> str:
+    pedido_de_titulo = (
+        "Resuma a descrição no campo titulo."
+        if precisa_resumir_titulo(descricao)
+        else "A descrição já cabe no título. Deixe o campo titulo vazio."
+    )
     return (
         f"Urgência decidida: {ROTULOS_URGENCIA[urgencia]}\n"
         f"Local: {local or 'não informado'}\n"
+        f"{pedido_de_titulo}\n"
         f"Descrição:\n<<<\n{descricao}\n>>>"
     )
+
+
+def precisa_resumir_titulo(descricao: str) -> bool:
+    return len(" ".join(descricao.split())) > LIMITE_TITULO
 
 
 def criar_modelo() -> Model:
