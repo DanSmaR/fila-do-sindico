@@ -19,8 +19,9 @@ O ritmo (SQUAD1-143) junta as mensagens de cada celular e chama responder() uma 
 
 O histórico fica em memória, por celular, e expira depois de 3 horas sem mensagem; no máximo
 CONVERSAS_MAXIMAS celulares ficam guardados. A resposta
-passa por filtrar_resposta(), que tira o que é interno. As outras travas da SQUAD1-148 (limites,
-links de fora, prioridade e prazo) entram nela e nos pontos marcados com "SQUAD1-148".
+passa por filtrar_resposta(), que tira o que é interno, links de fora e frases sobre prioridade
+ou prazo. As travas da SQUAD1-148 (botão de desligar, tamanho, limites por número, 1 emergência
+por hora e limite de uso da IA) ficam em app/bot_travas.py e nos pontos marcados com "SQUAD1-148".
 
 Regras em docs/decisoes/2026-12-08-squad1-141-agente-do-bot.md.
 """
@@ -44,8 +45,10 @@ from pydantic_ai.messages import ModelMessage, ModelRequest, UserPromptPart  # n
 from pydantic_ai.models import Model  # noqa: E402
 from pydantic_ai.models.google import GoogleModel, GoogleModelSettings  # noqa: E402
 from pydantic_ai.providers.google import GoogleProvider  # noqa: E402
+from pydantic_ai.usage import UsageLimits  # noqa: E402
 
 from app import bot_ferramentas as ferramentas  # noqa: E402
+from app import bot_travas as travas  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.justificativa import descrever_erro  # noqa: E402
 from app.ritmo import Resposta  # noqa: E402
@@ -59,6 +62,9 @@ CONVERSA_EXPIRA_SEGUNDOS = 3 * 60 * 60
 HISTORICO_MAXIMO = 40
 # Teto de conversas em memória, para mensagens de muitos números não derrubarem o serviço.
 CONVERSAS_MAXIMAS = 500
+# Limite de uso da IA por resposta (SQUAD1-148): uma resposta comum usa 1 ou 2 chamadas.
+# As 3 ficam reservadas no teto de 6 por minuto antes de chamar a Gemini.
+LIMITE_DE_USO = UsageLimits(request_limit=3, tool_calls_limit=3)
 
 APROVADO = "aprovado"
 SITUACOES_GRAVADAS = ("aprovado", "pendente")
@@ -261,14 +267,22 @@ _ETIQUETA_INTERNA = re.compile(r"</?system>", re.IGNORECASE)
 # "<call:" é a chamada de ferramenta que a Gemini às vezes escreve como texto
 # (MALFORMED_FUNCTION_CALL), com os ids do cadastro.
 _LINHAS_INTERNAS = ("{", "DADOS INTERNOS", "<CALL:")
+# Chamada de ferramenta escrita como texto, ou um id interno (visto no teste com a Gemini, 08/12:
+# a resposta veio com finish_reason "stop" e o texto "registrar_emergencia(condominio_id=...").
+_TEXTO_DE_FERRAMENTA = re.compile(
+    r"\b(?:propor_chamado|confirmar_chamado|descartar_proposta|registrar_emergencia"
+    r"|atualizar_chamado|consultar_chamados)\s*\("
+    r"|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    re.IGNORECASE,
+)
 
 
 def filtrar_resposta(texto: str) -> str:
     """Filtro da resposta antes de enviar.
 
-    Na SQUAD1-141 só tira o que é interno e a IA às vezes copia na resposta: bloco <system>,
-    linha de JSON e o contexto do cadastro (visto no teste com a Gemini, para número sem
-    cadastro). Links de fora, prioridade e prazo entram na SQUAD1-148.
+    Tira o que é interno e a IA às vezes copia na resposta: bloco <system>, linha de JSON e o
+    contexto do cadastro (SQUAD1-141). Tira também links de fora e frases sobre prioridade,
+    urgência ou prazo (SQUAD1-148, regras 10 e 11).
     Vazio depois do filtro: quem chama manda o aviso de falha.
     """
     linhas = []
@@ -279,7 +293,8 @@ def filtrar_resposta(texto: str) -> str:
         if linha.strip() and not limpa.strip():
             continue  # a linha era só a etiqueta
         linhas.append(limpa)
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(linhas)).strip()
+    texto = travas.tirar_prioridade_e_prazo(travas.tirar_links_de_fora("\n".join(linhas)))
+    return re.sub(r"\n{3,}", "\n\n", texto).strip()
 
 
 # --------------------------------------------------------------------------------------------
@@ -323,6 +338,7 @@ class Deps:
     conversa: Conversa
     emergencia: Emergencia | None = None
     abriu_chamado: bool = False
+    momento: float = 0.0
 
 
 _conversas: dict[str, Conversa] = {}
@@ -482,7 +498,14 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
             return "Não registrado: o cadastro não está aprovado. Dê só a orientação de segurança."
         if ctx.deps.emergencia is not None or ctx.deps.abriu_chamado:
             return "Não registrado: já há um registro nesta resposta."
-        # SQUAD1-148: uma emergência por número por hora.
+        if not travas.limites.reservar_emergencia(ctx.deps.celular, ctx.deps.momento):
+            # SQUAD1-148: uma emergência por número por hora (decisão da Riane, 08/12).
+            return (
+                "Não registrado: este número já registrou uma emergência na última hora. Dê a "
+                "orientação de segurança e, se a pessoa contar algo novo, use atualizar_chamado "
+                "no chamado de emergência que aparece no contexto. Não diga que o síndico foi "
+                "avisado de novo."
+            )
         ctx.deps.emergencia = Emergencia(descricao, local, _uuid(condominio_id), _uuid(imovel_id))
         return (
             "A emergência será registrada logo depois que a sua resposta com a orientação for "
@@ -570,9 +593,79 @@ async def responder(
     *,
     modelo: Model | None = None,
     agora: float | None = None,
-) -> Resposta:
+) -> Resposta | None:
     """Resposta do bot às mensagens juntas de um celular (chamado pelo ritmo, SQUAD1-143)."""
     momento = time.monotonic() if agora is None else agora
+    mensagens = travas.cortar_mensagens(mensagens)
+    if not travas.limites.reservar_resposta(momento):
+        # Teto geral do bot (SQUAD1-148): a fila do chip fica livre para o alerta de urgente.
+        # Só a emergência nova de morador aprovado fura o teto (decisão da Riane, 08/12).
+        tipos = tipos_de_emergencia("\n".join(mensagens))
+        if (
+            tipos
+            and settings.whatsapp_bot_ligado
+            and travas.limites.consultar_emergencia(celular, momento)
+        ):
+            identificacao = await _identificar_ou_nada(celular)
+            resposta = _emergencia_registrada(celular, mensagens, tipos, identificacao, momento)
+            if resposta is not None:
+                logger.warning("WhatsApp: emergência nova furou o teto geral do bot")
+                return resposta
+        logger.warning("WhatsApp: teto geral de respostas do bot atingido, sem resposta")
+        return None
+    try:
+        resposta = await _responder(celular, mensagens, modelo, momento)
+    except BaseException:
+        travas.limites.devolver_resposta(momento)
+        raise
+    if resposta is None or not resposta.texto:
+        travas.limites.devolver_resposta(momento)
+    return resposta
+
+
+async def _identificar_ou_nada(celular: str) -> ferramentas.IdentificacaoMorador | None:
+    try:
+        return await asyncio.to_thread(ferramentas.identificar_morador, celular)
+    except Exception as erro:
+        logger.warning("WhatsApp: falha ao identificar o morador (%s)", type(erro).__name__)
+        return None
+
+
+def _emergencia_registrada(
+    celular: str,
+    mensagens: list[str],
+    tipos: list[str],
+    identificacao: ferramentas.IdentificacaoMorador | None,
+    momento: float,
+) -> Resposta | None:
+    """Emergência nova (a primeira da hora) de morador aprovado: orientação fixa e registro,
+    sem a Gemini. None se não for o caso.
+    """
+    if identificacao is None:
+        return None
+    emergencia = emergencia_do_relato(mensagens, identificacao, celular=celular, agora=momento)
+    if emergencia is None:
+        return None
+
+    async def registrar() -> None:
+        await _registrar_emergencia(celular, emergencia, Conversa(), momento)
+
+    return Resposta(orientacao_sem_ia(tipos, identificacao.situacao), registrar)
+
+
+async def _responder(
+    celular: str, mensagens: list[str], modelo: Model | None, momento: float
+) -> Resposta | None:
+    if not settings.whatsapp_bot_ligado:
+        # Botão de desligar (SQUAD1-148): nada vai para a Gemini nem para o banco, e no
+        # máximo 1 texto fixo a cada 10 minutos por número.
+        if not travas.limites.pode_texto_fixo(celular, momento):
+            return None
+        travas.limites.marcar_texto_fixo(celular, momento)
+        return Resposta(_texto_desligado(mensagens))
+    situacao_do_limite = travas.limites.contar(celular, len(mensagens), momento)
+    if situacao_do_limite != "ok":
+        return await _resposta_acima_do_limite(celular, mensagens, situacao_do_limite, momento)
     try:
         identificacao = await asyncio.to_thread(ferramentas.identificar_morador, celular)
     except Exception as erro:
@@ -583,7 +676,12 @@ async def responder(
 
     situacao = identificacao.situacao
     if situacao not in SITUACOES_GRAVADAS:
-        # Número sem cadastro: texto fixo, nada gravado nem guardado em memória.
+        # Número sem cadastro: texto fixo, nada gravado nem guardado em memória. No máximo 1
+        # por hora, e 1 orientação de emergência por hora à parte (SQUAD1-148).
+        emergencia = bool(tipos_de_emergencia("\n".join(mensagens)))
+        if not travas.limites.pode_texto_sem_cadastro(celular, momento, emergencia=emergencia):
+            return None
+        travas.limites.marcar_texto_sem_cadastro(celular, momento, emergencia=emergencia)
         return Resposta(_texto_fixo(mensagens, situacao))
 
     conversa = _conversa(celular, momento)
@@ -604,23 +702,33 @@ async def responder(
         return Resposta(texto_fixo, gravar_saida)
 
     conversa.turno += 1
-    deps = Deps(celular=celular, identificacao=identificacao, conversa=conversa)
+    deps = Deps(celular=celular, identificacao=identificacao, conversa=conversa, momento=momento)
     texto: str | None = None
     if modelo is None and not settings.llm_api_key:
         logger.warning("WhatsApp: LLM_API_KEY vazia, o bot responde sem a IA")
+    elif not travas.limites.reservar_chamadas_da_ia(momento, LIMITE_DE_USO.request_limit):
+        # Teto de chamadas da Gemini do bot (SQUAD1-148): sobra cota para a classificação.
+        logger.warning("WhatsApp: teto de chamadas da Gemini do bot atingido, resposta sem a IA")
     else:
+        uso = None
         try:
             resultado = await criar_agente(modelo or criar_modelo()).run(
                 "\n".join(mensagens),
                 deps=deps,
                 message_history=conversa.historico,
                 timeout=settings.llm_timeout_bot_segundos,
+                # Limite de uso da IA por resposta (SQUAD1-148). Passou, conta como falha.
+                usage_limits=LIMITE_DE_USO,
             )
+            uso = resultado.usage.requests
             if resultado.response.finish_reason not in (None, "stop"):
                 # A Gemini não terminou a resposta: às vezes escreve a chamada da ferramenta
                 # como texto (MALFORMED_FUNCTION_CALL), sem chamar a ferramenta. Conta como
                 # falha da IA (visto no teste com a Gemini, 08/12).
                 raise RespostaIncompleta(resultado.response.finish_reason)
+            if _TEXTO_DE_FERRAMENTA.search(resultado.output):
+                # A Gemini escreveu a chamada da ferramenta como texto: falha da IA.
+                raise RespostaIncompleta("ferramenta escrita como texto")
             texto = filtrar_resposta(resultado.output) or None
             conversa.historico = cortar_historico(resultado.all_messages())
             if texto is not None and deps.emergencia is None and "193" in texto:
@@ -628,26 +736,87 @@ async def responder(
                 # registrar_emergencia (visto no teste com a Gemini, 08/12). Só quando a
                 # resposta trouxe a orientação (o 193): "a conta do gás veio alta" não é
                 # emergência (decisão da Riane, 08/12).
-                deps.emergencia = emergencia_do_relato(mensagens, identificacao)
+                deps.emergencia = emergencia_do_relato(
+                    mensagens, identificacao, celular=celular, agora=momento
+                )
                 if deps.emergencia is not None:
                     logger.warning("WhatsApp: a IA não registrou a emergência; o código registra")
         except Exception as erro:
             # A IA falhou ou demorou: o bot não fica em silêncio. Sem o texto da pessoa no log.
             logger.warning("WhatsApp: falha no agente do bot (%s)", descrever_erro(erro))
             # O que a ferramenta guardou numa resposta que não saiu não vale.
+            if deps.emergencia is not None:
+                travas.limites.liberar_emergencia(celular)
             deps.emergencia = None
+        finally:
+            # Devolve as chamadas reservadas que não foram usadas. Na falha, sem saber
+            # quantas foram, ficam todas.
+            if uso is not None:
+                travas.limites.devolver_chamadas_da_ia(momento, LIMITE_DE_USO.request_limit - uso)
     if texto is None:
         texto = _resposta_sem_ia(mensagens, deps)
 
     async def depois_de_enviar() -> None:
         conversa.conversa_id = await _gravar_mensagem(celular, "saida", texto, conversa.conversa_id)
         if deps.emergencia is not None:
-            await _registrar_emergencia(celular, deps.emergencia, conversa)
+            await _registrar_emergencia(celular, deps.emergencia, conversa, momento)
         if deps.abriu_chamado:
             # A conversa ficou ligada ao chamado; a próxima mensagem começa outra.
             conversa.conversa_id = None
 
     return Resposta(texto, depois_de_enviar)
+
+
+def _texto_desligado(mensagens: list[str]) -> str:
+    """Bot desligado: orientação fixa em emergência e o link do app."""
+    aviso = (
+        f"O atendimento por aqui está pausado. Para abrir um chamado, use o app: {link_do_app()}"
+    )
+    tipos = tipos_de_emergencia("\n".join(mensagens))
+    if not tipos:
+        return aviso
+    return "\n\n".join([*(ORIENTACOES_DE_EMERGENCIA[tipo] for tipo in tipos), aviso])
+
+
+async def _resposta_acima_do_limite(
+    celular: str, mensagens: list[str], situacao: str, momento: float
+) -> Resposta | None:
+    """Acima de 10 por minuto ou 100 por dia (SQUAD1-148, decisões da Riane em 08/12).
+
+    Nada vai para a Gemini. Emergência recebe a orientação fixa e, de morador aprovado, é
+    registrada (1 por hora). O resto recebe um aviso na primeira vez e depois silêncio.
+    """
+    tipos = tipos_de_emergencia("\n".join(mensagens))
+    consultar = tipos and travas.limites.consultar_emergencia(celular, momento)
+    identificacao = await _identificar_ou_nada(celular) if consultar else None
+    if tipos:
+        # Emergência nova de morador aprovado fura o intervalo de 10 minutos (decisão da
+        # Riane, 08/12): orientação fixa e registro.
+        resposta = _emergencia_registrada(celular, mensagens, tipos, identificacao, momento)
+        if resposta is not None:
+            travas.limites.marcar_texto_fixo(celular, momento)
+            logger.warning("WhatsApp: emergência acima do limite, respondida sem a IA")
+            return resposta
+    if tipos and identificacao is not None and identificacao.situacao not in SITUACOES_GRAVADAS:
+        # Número sem cadastro: 1 orientação de emergência por hora, também acima do limite.
+        if not travas.limites.pode_texto_sem_cadastro(celular, momento, emergencia=True):
+            return None
+        travas.limites.marcar_texto_sem_cadastro(celular, momento, emergencia=True)
+        travas.limites.marcar_texto_fixo(celular, momento)
+        return Resposta(orientacao_sem_ia(tipos, identificacao.situacao))
+    if (not tipos and situacao == "calar") or not travas.limites.pode_texto_fixo(celular, momento):
+        logger.info("WhatsApp: número acima do limite, sem resposta")
+        return None
+    travas.limites.marcar_texto_fixo(celular, momento)
+    if not tipos:
+        logger.warning("WhatsApp: número passou do limite de mensagens")
+        return Resposta(
+            f"Recebi muitas mensagens seguidas. Para abrir um chamado, use o app: {link_do_app()}"
+        )
+    # Emergência sem registro (sem cadastro aprovado, ou já registrada nesta hora): só a
+    # orientação fixa.
+    situacao_do_cadastro = identificacao.situacao if identificacao else None
+    return Resposta(orientacao_sem_ia(tipos, situacao_do_cadastro))
 
 
 class RespostaIncompleta(Exception):
@@ -661,8 +830,16 @@ def _resposta_sem_ia(mensagens: list[str], deps: Deps) -> str:
     identificacao = deps.identificacao
     tipos = tipos_de_emergencia("\n".join(mensagens))
     if not tipos:
+        if deps.emergencia is not None:
+            # A ferramenta reservou, mas nenhuma orientação vai sair: não registra e libera.
+            travas.limites.liberar_emergencia(deps.celular)
+            deps.emergencia = None
         return aviso_de_falha(identificacao.situacao)
-    deps.emergencia = emergencia_do_relato(mensagens, identificacao)
+    if deps.emergencia is None:
+        # Se a ferramenta já reservou e o texto da IA saiu vazio do filtro, vale a dela.
+        deps.emergencia = emergencia_do_relato(
+            mensagens, identificacao, celular=deps.celular, agora=deps.momento
+        )
     logger.warning("WhatsApp: emergência respondida sem a IA (%s)", ", ".join(tipos))
     return orientacao_sem_ia(tipos, identificacao.situacao)
 
@@ -676,12 +853,17 @@ def _texto_fixo(mensagens: list[str], situacao: str | None) -> str:
 
 
 def emergencia_do_relato(
-    mensagens: list[str], identificacao: ferramentas.IdentificacaoMorador
+    mensagens: list[str],
+    identificacao: ferramentas.IdentificacaoMorador,
+    *,
+    celular: str,
+    agora: float,
 ) -> Emergencia | None:
     """A emergência que o código registra quando a IA não registrou (regra 16).
 
     Só de morador aprovado, só com os gatilhos da regra 15, e não quando já há chamado aberto
-    da mesma emergência: é o mesmo caso (decisão da Riane, 08/12).
+    da mesma emergência: é o mesmo caso (decisão da Riane, 08/12). Nem quando o número já
+    registrou uma emergência na última hora (SQUAD1-148); a reserva é feita aqui.
     """
     if identificacao.situacao != APROVADO:
         return None
@@ -692,6 +874,8 @@ def emergencia_do_relato(
     for chamado in identificacao.chamados_abertos:
         if tipos & set(tipos_de_emergencia(f"{chamado.descricao}\n{chamado.local or ''}")):
             return None
+    if not travas.limites.reservar_emergencia(celular, agora):
+        return None
     # Com um condomínio só, o destino é ele. Com mais de um, o banco decide ou recusa.
     condominios = identificacao.condominios
     unico = condominios[0] if len(condominios) == 1 else None
@@ -704,7 +888,9 @@ def emergencia_do_relato(
     )
 
 
-async def _registrar_emergencia(celular: str, emergencia: Emergencia, conversa: Conversa) -> None:
+async def _registrar_emergencia(
+    celular: str, emergencia: Emergencia, conversa: Conversa, agora: float
+) -> None:
     """Regra 16: grava como Urgente depois da orientação. O alerta da S3.3 sai pelo gatilho."""
     try:
         chamado = await asyncio.to_thread(
@@ -718,6 +904,8 @@ async def _registrar_emergencia(celular: str, emergencia: Emergencia, conversa: 
         )
     except Exception as erro:
         logger.error("WhatsApp: emergência não registrada (%s)", type(erro).__name__)
+        # Não gravou: a próxima emergência deste número pode ser registrada.
+        travas.limites.liberar_emergencia(celular)
         return
     logger.info("WhatsApp: emergência registrada como Urgente, chamado %s", chamado.numero)
     conversa.conversa_id = None

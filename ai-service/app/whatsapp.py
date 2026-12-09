@@ -20,6 +20,7 @@ from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 
+from app import bot_travas as travas
 from app.config import settings
 from app.ritmo import ritmo
 
@@ -231,6 +232,10 @@ async def receber_mensagem_whatsapp(request: Request) -> Response:
     )
 
     texto_para_o_bot = texto_para_o_bot_de(mensagem)
+    if mensagem.celular and not travas.numero_permitido(mensagem.celular):
+        # Fora da prod, só os números de WHATSAPP_NUMEROS_PERMITIDOS (SQUAD1-148).
+        logger.info("WhatsApp: número fora da lista de permitidos, ignorado")
+        return Response(status_code=status.HTTP_202_ACCEPTED)
     if mensagem.celular and texto_para_o_bot:
         ritmo.receber(
             mensagem.celular,

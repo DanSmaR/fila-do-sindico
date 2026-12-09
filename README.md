@@ -189,6 +189,8 @@ Na `develop` não há serviço no Render: o ai-service roda local, com o Supabas
   | `EVOLUTION_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCIA` | Endereço público da Evolution API, a chave e o nome da instância do WhatsApp (SQUAD1-107). Só no Render, nunca no repositório |
   | `APP_URL` | Endereço do front do mesmo ambiente, para o link da ocorrência no alerta |
   | `WHATSAPP_BOT_ENVIAR` | `true` só no serviço de prod: aí a resposta do bot sai pelo WhatsApp. Na stage, `false`: a resposta fica só no log (SQUAD1-143) |
+  | `WHATSAPP_BOT_LIGADO` | Botão de desligar o bot (SQUAD1-148). `false`: o bot responde só com um texto fixo (link do app e, em emergência, a orientação de segurança), sem a Gemini e sem o banco. Padrão `true` |
+  | `WHATSAPP_NUMEROS_PERMITIDOS` | Só na stage: os números que podem falar com o bot, separados por vírgula. Vazio, ninguém. Na prod não vale. Nunca no repositório |
   | `WHATSAPP_ESPERA_SEGUNDOS` | Segundos que o bot espera depois da última mensagem antes de responder. Padrão 4 |
   | `PORT` | `8000`, a porta em que o uvicorn escuta. Diz ao Render para onde mandar as requisições |
   | `WEBHOOK_SECRET` | Segredo compartilhado com o gatilho do Supabase: o mesmo valor fica no Vault do projeto do Supabase do mesmo ambiente. Um segredo diferente em cada ambiente. Nunca no repositório. Vazio, o `/webhook` recusa tudo |

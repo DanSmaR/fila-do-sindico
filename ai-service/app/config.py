@@ -47,6 +47,12 @@ class Settings(BaseSettings):
     # Rota de simulação do bot (SQUAD1-144): responde sem mandar pelo WhatsApp, para testar as
     # conversas. Falsa por padrão: na prod a rota responde 404. Ligar só em local e stage.
     bot_simulacao: bool = False
+    # Travas do bot (SQUAD1-148). Botão de desligar: falso, o bot não chama a Gemini nem o banco
+    # e responde com um texto fixo (orientação de emergência e link do app). Números permitidos
+    # fora da prod (WHATSAPP_BOT_ENVIAR falso), separados por vírgula; vazio, ninguém fala com o
+    # bot. Os números ficam só no .env e no Render, nunca no repositório.
+    whatsapp_bot_ligado: bool = True
+    whatsapp_numeros_permitidos: str = ""
 
     # Alerta de urgente pelo WhatsApp (SQUAD1-115). Falso em local e stage: o alerta só fica
     # registrado como simulado. Só o Render da prod liga, para o chip mandar pouco.
