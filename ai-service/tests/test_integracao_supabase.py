@@ -48,10 +48,27 @@ def rpc(api, nome, sessao_usuario, **argumentos):
 
 
 @pytest.mark.parametrize(
-    ("indisponivel", "origem", "urgencia"),
-    [(False, "ia", "normal"), (True, "regra", "alta")],
+    ("indisponivel", "origem", "urgencia", "descricao", "titulo"),
+    [
+        (
+            False,
+            "ia",
+            "normal",
+            "Há um vazamento na tubulação da garagem desde ontem à noite, perto da entrada.",
+            "Vazamento na tubulação da garagem",
+        ),
+        (
+            True,
+            "regra",
+            "alta",
+            "Há um vazamento na tubulação da garagem.",
+            "Há um vazamento na tubulação da garagem",
+        ),
+    ],
 )
-def test_classificacao_refletida_na_fila(api, monkeypatch, indisponivel, origem, urgencia):
+def test_classificacao_refletida_na_fila(
+    api, monkeypatch, indisponivel, origem, urgencia, descricao, titulo
+):
     _, morador = sessao(api, "morador.ana@teste.local")
     _, gestor = sessao(api, "gestor.aurora@teste.local")
 
@@ -73,14 +90,16 @@ def test_classificacao_refletida_na_fila(api, monkeypatch, indisponivel, origem,
         partial(
             classificar,
             decisor=decisor,
-            justificar=lambda *_: TextosDaIA("Vazamento precisa de reparo.", "Vazamento"),
+            justificar=lambda *_: TextosDaIA(
+                "Vazamento precisa de reparo.", "Vazamento na tubulação da garagem"
+            ),
         ),
     )
     id_ocorrencia = rpc(
         api,
         "registrar_ocorrencia",
         morador,
-        p_descricao="Há um vazamento na tubulação da garagem.",
+        p_descricao=descricao,
     )
     fila = rpc(api, "listar_ocorrencias_gestor", gestor)
     assert next(item for item in fila if item["id"] == id_ocorrencia)["urgencia_atual"] is None
@@ -94,17 +113,24 @@ def test_classificacao_refletida_na_fila(api, monkeypatch, indisponivel, origem,
     assert resposta.status_code == 202
 
     fila = rpc(api, "listar_ocorrencias_gestor", gestor)
-    assert next(item for item in fila if item["id"] == id_ocorrencia)["urgencia_atual"] == urgencia
+    item = next(item for item in fila if item["id"] == id_ocorrencia)
+    assert item["urgencia_atual"] == urgencia
+    assert item["titulo_curto"] == titulo
     historico = (
         api.get(
             "/rest/v1/classificacoes_ia",
             headers=gestor,
-            params={"ocorrencia_id": f"eq.{id_ocorrencia}", "select": "origem,categoria_sugerida"},
+            params={
+                "ocorrencia_id": f"eq.{id_ocorrencia}",
+                "select": "origem,categoria_sugerida,titulo_sugerido",
+            },
         )
         .raise_for_status()
         .json()
     )
-    assert historico == [{"origem": origem, "categoria_sugerida": "hidraulica"}]
+    assert historico == [
+        {"origem": origem, "categoria_sugerida": "hidraulica", "titulo_sugerido": titulo}
+    ]
 
 
 def test_isolamento_de_ocorrencias_por_morador_e_condominio(api):
