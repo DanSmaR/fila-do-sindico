@@ -155,6 +155,7 @@ Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
 6. A mensagem com celular e texto vai para o ritmo do bot (`app/ritmo.py`, `SQUAD1-143`): repetida (mesmo `id`) ou com mais de 2 minutos é ignorada.
    O bot espera `WHATSAPP_ESPERA_SEGUNDOS` depois da última mensagem do mesmo celular e responde uma vez só, com todas juntas.
    O envio divide a vez com o alerta: no mínimo 3 s entre mensagens do chip.
+   Se a resposta deixa um rascunho de chamado esperando a confirmação e a pessoa não escreve nada em 10 minutos, sai um aviso fixo, sem a Gemini: "Como não tive resposta, não abri o chamado "...". Se quiser abrir, é só me escrever de novo." (`SQUAD1-167`). O rascunho é apagado junto; qualquer mensagem nova cancela o aviso.
    Com `WHATSAPP_BOT_ENVIAR` falso (local e stage), a resposta fica só no log.
    Foto, áudio, vídeo, documento e figurinha vão com uma marca (`[audio sem legenda]`, `[imagem com legenda] ...`), para o agente pedir que a pessoa escreva.
    Reação e mensagem apagada não vão.
