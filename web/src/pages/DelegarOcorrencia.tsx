@@ -106,7 +106,7 @@ export function DelegarOcorrencia({
   const sugeridoId = funcionarioSugeridoAtivo(funcionarios, sugestao)
   const funcionariosOrdenados = ordenarFuncionariosComSugestao(funcionarios, sugestao)
   const mostrarMotivoSemSugestao =
-    sugestao?.tipo === 'sem_sugestao' && !sugestao.funcionarioDesativado
+    funcionarios.length > 0 && sugestao?.tipo === 'sem_sugestao' && !sugestao.funcionarioDesativado
 
   async function delegar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault()

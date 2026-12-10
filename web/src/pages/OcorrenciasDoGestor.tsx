@@ -281,7 +281,7 @@ export function OcorrenciasDoGestor() {
   const [agrupado, setAgrupado] = useState<{ id: string; coluna: Status } | null>(null)
   // Quantos relatos cada principal tem, para a etiqueta "N relatos".
   const [relatos, setRelatos] = useState<Record<string, number>>({})
-  // Sobe a cada agrupamento, para recarregar os grupos e os motivos da prioridade.
+  // Recarrega os grupos e os motivos da prioridade quando um grupo muda.
   const [versaoGrupos, setVersaoGrupos] = useState(0)
 
   const [dadosRelatos, setDadosRelatos] = useState<Record<string, DadosRelato>>({})
@@ -544,6 +544,7 @@ export function OcorrenciasDoGestor() {
     } else {
       setItens(data as Ocorrencia[])
     }
+    setVersaoGrupos((v) => v + 1)
     setVersaoAtividade((v) => v + 1)
     return null
   }
