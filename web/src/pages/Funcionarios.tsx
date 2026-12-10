@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { deWhatsApp, formatarCelular, paraWhatsApp } from '../lib/celular'
 import { supabase } from '../lib/supabase'
+import { LIMITE_NOME_PESSOA, normalizarEspacos, validarNomePessoa } from '../lib/validacao'
 import { Topo } from './Placeholders'
 import './Funcionarios.css'
 
@@ -140,8 +141,10 @@ export function Funcionarios() {
     limparAvisos()
 
     // O required do navegador aceita um texto só com espaços.
-    if (!nome.trim()) {
-      setErro('Informe o nome do funcionário.')
+    const nomeLimpo = normalizarEspacos(nome)
+    const erroNome = validarNomePessoa(nomeLimpo)
+    if (erroNome) {
+      setErro(erroNome === 'Informe o nome.' ? 'Informe o nome do funcionário.' : erroNome)
       return
     }
     const celularNoBanco = paraWhatsApp(celular)
@@ -153,7 +156,7 @@ export function Funcionarios() {
       setErro('Escolha o condomínio do funcionário.')
       return
     }
-    const funcaoFinal = funcao === OUTRA ? outraFuncao.trim() : funcao
+    const funcaoFinal = funcao === OUTRA ? normalizarEspacos(outraFuncao) : funcao
     if (!funcaoFinal) {
       setErro(funcao === OUTRA ? 'Informe a função.' : 'Escolha a função do funcionário.')
       return
@@ -162,7 +165,7 @@ export function Funcionarios() {
     setEnviando(true)
     const { error } = await supabase.rpc('cadastrar_funcionario', {
       p_condominio_id: condominioId,
-      p_nome: nome.trim(),
+      p_nome: nomeLimpo,
       p_celular: celularNoBanco,
       p_funcao: funcaoFinal,
     })
@@ -235,7 +238,7 @@ export function Funcionarios() {
           <input
             required
             autoComplete="off"
-            maxLength={120}
+            maxLength={LIMITE_NOME_PESSOA}
             placeholder="Ex.: João da Silva"
             value={nome}
             onChange={(e) => setNome(e.target.value)}

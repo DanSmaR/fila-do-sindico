@@ -2,6 +2,7 @@ import { CircleCheck, CircleX, Clock } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { aprovarEmLote } from '../lib/aprovacaoEmLote'
 import { supabase } from '../lib/supabase'
+import { LIMITE_MOTIVO } from '../lib/validacao'
 import { dataCompleta, tempoRelativo } from '../lib/tempo'
 import './CadastrosPendentes.css'
 
@@ -402,6 +403,7 @@ export function CadastrosPendentes() {
                         <textarea
                           required
                           disabled={ocupado}
+                          maxLength={LIMITE_MOTIVO}
                           placeholder="Explique o motivo. O morador visualizará esta mensagem."
                           value={motivoRecusa}
                           onChange={(e) => setMotivoRecusa(e.target.value)}
