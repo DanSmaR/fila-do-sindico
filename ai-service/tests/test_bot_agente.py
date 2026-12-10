@@ -1179,3 +1179,61 @@ def test_trava_sem_cadastro_acima_do_limite_orientacao_uma_vez_por_hora(banco):
     _dez_mensagens()
     respostas = [responder_sem_ia("fogo", agora=1000.0 + minuto * 60) for minuto in range(50)]
     assert sum(1 for r in respostas if r is not None) == 1
+
+
+# --- Bloco que a pessoa não disse (SQUAD1-170) ----------------------------------------------
+
+
+def _propor_elevador(local: str):
+    return ("propor_chamado", {**PROPOR[1], "descricao": "Elevador parado", "local": local})
+
+
+@pytest.mark.parametrize(
+    ("local", "falas", "esperado"),
+    [
+        # Teste de 09/12: só "Segundo andar", e a IA pôs o bloco A do cadastro.
+        ("2º andar do bloco A", ["Elevador parado", "Segundo andar"], {"a"}),
+        ("2º andar do bloco A", ["Elevador parado no bloco A", "Segundo andar"], set()),
+        ("2º andar do bloco B", ["Elevador parado", "B, segundo andar"], set()),
+        ("Bloco B, 2º andar", ["Elevador parado", "no B"], set()),
+        ("Torre 2, hall", ["Vazamento no hall", "torre 2"], set()),
+        ("Bl. B, hall", ["Vazamento no hall da torre 1"], {"b"}),
+        ("2º andar", ["Elevador parado", "Segundo andar"], set()),
+        # Dentro da unidade dela, o bloco do cadastro vale.
+        ("Apto 301, bloco A, banheiro", ["Vazamento no meu banheiro"], set()),
+        ("Garagem do bloco A", ["Vazamento na garagem, a água vem do teto"], {"a"}),
+    ],
+)
+def test_blocos_nao_ditos(local, falas, esperado):
+    assert bot_agente.blocos_nao_ditos(local, falas, {"a"}) == esperado
+
+
+def test_bloco_do_cadastro_em_area_comum_e_recusado(banco):
+    roteiro = Roteiro(
+        ([], "Em qual bloco e andar fica esse elevador?"),
+        ([_propor_elevador("2º andar do bloco A")], "Em qual bloco fica esse elevador?"),
+    )
+    enviar(responder(roteiro, "Elevador parado"))
+    segunda = responder(roteiro, "Segundo andar", agora=1100.0)
+    conversa = bot_agente._conversas[CELULAR]
+    assert conversa.proposta is None
+    assert any("a pessoa não disse esse bloco" in r for r in roteiro.retornos)
+    assert segunda.texto == "Em qual bloco fica esse elevador?"
+
+
+def test_bloco_dito_pela_pessoa_passa(banco):
+    roteiro = Roteiro(
+        ([], "Em qual bloco e andar fica esse elevador?"),
+        ([_propor_elevador("2º andar do bloco A")], "Abro o chamado do elevador do bloco A?"),
+    )
+    enviar(responder(roteiro, "Elevador parado"))
+    responder(roteiro, "bloco A, segundo andar", agora=1100.0)
+    proposta = bot_agente._conversas[CELULAR].proposta
+    assert proposta is not None
+    assert proposta.local == "2º andar do bloco A"
+
+
+def test_instrucoes_dizem_que_o_bloco_do_cadastro_so_vale_na_unidade():
+    texto = " ".join(bot_agente.instrucoes().split())
+    assert "SÓ VALEM PARA PROBLEMA DENTRO DA UNIDADE DA PESSOA" in texto
+    assert "nunca complete com o bloco dela" in texto
