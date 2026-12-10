@@ -128,8 +128,10 @@ def test_mais_mensagens_que_o_limite_responde_422(cliente):
 
 
 def test_devolve_a_resposta_e_as_ferramentas_de_cada_resposta(cliente, banco, monkeypatch):
+    # A confirmação fica para a resposta seguinte: com a SQUAD1-164 (#107), a IA nem tem o
+    # confirmar_chamado à mão na resposta em que o rascunho nasce.
     roteiro = Roteiro(
-        ([PROPOR, CONFIRMAR], "Quer que eu avise o síndico do vazamento na garagem?"),
+        ([PROPOR], "Quer que eu avise o síndico do vazamento na garagem?"),
         ([CONFIRMAR], "Pronto, chamado 128 aberto."),
     )
     usar(monkeypatch, roteiro)
@@ -138,9 +140,8 @@ def test_devolve_a_resposta_e_as_ferramentas_de_cada_resposta(cliente, banco, mo
     assert primeira.status_code == 200
     dados = primeira.json()
     assert dados["resposta"] == "Quer que eu avise o síndico do vazamento na garagem?"
-    assert [f["nome"] for f in dados["ferramentas"]] == ["propor_chamado", "confirmar_chamado"]
+    assert [f["nome"] for f in dados["ferramentas"]] == ["propor_chamado"]
     assert dados["ferramentas"][0]["argumentos"]["local"] == "garagem, perto da vaga 12"
-    assert "ainda não viu o resumo" in dados["ferramentas"][1]["resultado"]
     assert banco.chamados == []
     # As duas mensagens chegaram juntas ao agente, como no ritmo.
     assert ultima_mensagem_da_pessoa(roteiro) == (
