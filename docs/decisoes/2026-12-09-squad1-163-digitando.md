@@ -1,6 +1,6 @@
 # SQUAD1-163: "digitando…" enquanto a IA responde
 
-Data: 10/12/2026. Decisões da Riane.
+Data: 09/12/2026. Decisões da Riane.
 
 ## Problema
 
