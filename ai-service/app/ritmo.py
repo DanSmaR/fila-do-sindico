@@ -11,8 +11,9 @@ O POST /whatsapp (SQUAD1-102) responde à Evolution na hora e entrega cada mensa
    no mínimo 3 segundos entre mensagens do chip;
 5. fora da prod (WHATSAPP_BOT_ENVIAR falso), a resposta fica só no log, como no alerta.
 
-Quem escreve a resposta é o agente do bot (SQUAD1-141). Até ele existir, não há resposta: o
-ritmo junta as mensagens e registra no log, sem mandar nada.
+Quem escreve a resposta é o agente do bot (SQUAD1-141, app/bot_agente.py). O que ele precisa
+fazer depois que a resposta sai (gravar a mensagem de saída, registrar a emergência) vem junto,
+em Resposta.depois_de_enviar.
 
 Regras em docs/decisoes/2026-12-08-squad1-143-ritmo-do-bot.md.
 """
@@ -25,6 +26,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 from app import alerta
+from app import bot_travas as travas
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -35,15 +37,31 @@ IDADE_MAXIMA_SEGUNDOS = 120
 # serviço reiniciar, a trava da mensagem antiga cobre o reenvio.
 IDS_GUARDADOS = 1000
 
-# Recebe o celular e as mensagens juntas; devolve o texto da resposta ou None (sem resposta).
-Responder = Callable[[str, list[str]], Awaitable[str | None]]
+
+@dataclass(frozen=True)
+class Resposta:
+    """Texto da resposta e o que fazer logo depois de ela sair (ou de ficar só no log)."""
+
+    texto: str
+    depois_de_enviar: Callable[[], Awaitable[None]] | None = None
+
+
+# Recebe o celular e as mensagens juntas; devolve a resposta, o texto dela ou None (sem resposta).
+Responder = Callable[[str, list[str]], Awaitable[Resposta | str | None]]
 # Manda uma mensagem para o celular. Síncrono, como o envio do alerta.
 Enviar = Callable[[str, str], object]
 
 
 async def sem_resposta(celular: str, mensagens: list[str]) -> str | None:
-    """Enquanto o agente do bot (SQUAD1-141) não existe, nada é respondido."""
+    """Nada é respondido. Usado nos testes do ritmo."""
     return None
+
+
+async def responder_com_o_agente(celular: str, mensagens: list[str]) -> Resposta:
+    """O agente do bot (SQUAD1-141). Importado aqui para o bot_agente poder usar a Resposta."""
+    from app import bot_agente
+
+    return await bot_agente.responder(celular, mensagens)
 
 
 def enviar_com_intervalo(para: str, texto: str) -> None:
@@ -66,7 +84,7 @@ class Ritmo:
         self,
         *,
         espera: Callable[[], float] = lambda: settings.whatsapp_espera_segundos,
-        responder: Responder = sem_resposta,
+        responder: Responder = responder_com_o_agente,
         enviar: Enviar = enviar_com_intervalo,
         envio_ligado: Callable[[], bool] = lambda: settings.whatsapp_bot_enviar,
         agora: Callable[[], float] = time.time,
@@ -105,7 +123,11 @@ class Ritmo:
             return False
 
         conversa = self._conversas.setdefault(celular, _Conversa())
-        conversa.pendentes.append(texto)
+        # SQUAD1-148: cada mensagem vale até 1.000 caracteres e um lote guarda as 20 últimas,
+        # para mensagens gigantes não encherem a memória enquanto a pessoa ainda escreve. As
+        # últimas, e não as primeiras: a mais nova pode ser a emergência.
+        conversa.pendentes.append(texto[: travas.TAMANHO_MAXIMO])
+        del conversa.pendentes[: -travas.MENSAGENS_POR_LOTE]
         # Chegou outra mensagem: a espera recomeça.
         if conversa.tarefa and not conversa.tarefa.done():
             conversa.tarefa.cancel()
@@ -130,18 +152,27 @@ class Ritmo:
             logger.exception("Falha ao responder no WhatsApp")
 
     async def _responder_uma_vez(self, celular: str, mensagens: list[str]) -> None:
-        texto = await self._responder(celular, mensagens)
-        if not texto:
+        resposta = await self._responder(celular, mensagens)
+        if isinstance(resposta, str):
+            resposta = Resposta(resposta)
+        if resposta is None or not resposta.texto:
             logger.info("WhatsApp: %d mensagem(ns) juntas, sem resposta", len(mensagens))
             return
-        if not self._envio_ligado():
-            logger.info(
-                "WhatsApp: resposta simulada (WHATSAPP_BOT_ENVIAR falso), %d caracteres",
-                len(texto),
-            )
-            return
-        await asyncio.to_thread(self._enviar, celular, texto)
-        logger.info("WhatsApp: resposta enviada, %d caracteres", len(texto))
+        texto = resposta.texto
+        try:
+            if not self._envio_ligado():
+                logger.info(
+                    "WhatsApp: resposta simulada (WHATSAPP_BOT_ENVIAR falso), %d caracteres",
+                    len(texto),
+                )
+            else:
+                await asyncio.to_thread(self._enviar, celular, texto)
+                logger.info("WhatsApp: resposta enviada, %d caracteres", len(texto))
+        finally:
+            # Depois do envio (ou da simulação): a emergência só é gravada depois da orientação.
+            # Se o envio falhar, ela é gravada mesmo assim, para o síndico receber o alerta.
+            if resposta.depois_de_enviar is not None:
+                await resposta.depois_de_enviar()
 
     async def aguardar(self) -> None:
         """Para os testes: espera as respostas em andamento terminarem."""

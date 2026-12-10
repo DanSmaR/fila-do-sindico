@@ -6,7 +6,9 @@ normaliza o celular brasileiro com o 9º dígito (incluindo o formato novo @lid 
 remoteJidAlt/senderPn), registra metadados seguros em log e responde 202 na hora.
 
 A mensagem com celular e texto segue para o ritmo do bot (SQUAD1-143), que ignora a repetida ou
-antiga, espera a pessoa terminar e responde depois.
+antiga, espera a pessoa terminar e responde depois. Foto, áudio e outros arquivos seguem com uma
+marca ("[audio sem legenda]", "[imagem com legenda] ..."), para o agente pedir que a pessoa
+escreva (regra 7 da S4.1, SQUAD1-141).
 """
 
 import hmac
@@ -18,6 +20,7 @@ from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 
+from app import bot_travas as travas
 from app.config import settings
 from app.ritmo import ritmo
 
@@ -28,6 +31,7 @@ router = APIRouter()
 _PADRAO_CELULAR_CANONICO = re.compile(r"\+55[1-9]{2}9[0-9]{8}")
 _EVENTOS_MENSAGEM = frozenset({"messages.upsert", "MESSAGES_UPSERT"})
 _SUFIXOS_IGNORADOS = ("@g.us", "@broadcast", "@newsletter")
+_MIDIAS_PARA_O_BOT = frozenset({"imagem", "video", "audio", "documento", "figurinha"})
 
 
 def conferir_segredo_evolution(x_webhook_secret: Annotated[str | None, Header()] = None) -> None:
@@ -227,14 +231,34 @@ async def receber_mensagem_whatsapp(request: Request) -> Response:
         mensagem.midia,
     )
 
-    if mensagem.celular and mensagem.texto.strip():
+    texto_para_o_bot = texto_para_o_bot_de(mensagem)
+    if mensagem.celular and not travas.numero_permitido(mensagem.celular):
+        # Fora da prod, só os números de WHATSAPP_NUMEROS_PERMITIDOS (SQUAD1-148).
+        logger.info("WhatsApp: número fora da lista de permitidos, ignorado")
+        return Response(status_code=status.HTTP_202_ACCEPTED)
+    if mensagem.celular and texto_para_o_bot:
         ritmo.receber(
             mensagem.celular,
-            mensagem.texto,
+            texto_para_o_bot,
             mensagem.message_id,
             _horario_da_mensagem(dados),
         )
     return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+def texto_para_o_bot_de(mensagem: MensagemWhatsApp) -> str:
+    """O texto que vai para o agente. Mídia vai com uma marca: o agente não vê nem ouve e
+    pede para a pessoa escrever; a legenda vale como texto (regra 7 da S4.1). Vazio: nada vai.
+    """
+    texto = mensagem.texto.strip()
+    if mensagem.midia == "nenhuma":
+        return texto
+    # Reação, mensagem apagada ou editada e outros avisos ("outro") não pedem resposta.
+    if mensagem.midia not in _MIDIAS_PARA_O_BOT:
+        return ""
+    if texto:
+        return f"[{mensagem.midia} com legenda] {texto}"
+    return f"[{mensagem.midia} sem legenda]"
 
 
 def _horario_da_mensagem(dados: dict[str, Any]) -> float | None:

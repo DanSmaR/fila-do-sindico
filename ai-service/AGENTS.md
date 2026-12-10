@@ -15,11 +15,14 @@ uv add <pacote>          # nunca pip install
 ## Estrutura
 
 - `app/alerta.py` — `POST /alerta`: alerta de urgente pelo WhatsApp, via Evolution API (SQUAD1-115); simulado fora da prod (`ALERTA_ENVIAR`), uma mensagem a cada 3 s e até 50 por dia
+- `app/aviso_morador.py` — `POST /aviso-morador`: aviso no WhatsApp ao morador quando o chamado é encaminhado ou concluído (SQUAD1-130), reaproveitando o envio, o intervalo de 3 s e a cota diária de `app/alerta.py`
 - `app/main.py` — rotas (`GET /health`; `POST /classificar`, com o mesmo `X-Webhook-Secret` do webhook)
 - `app/webhook.py` — `POST /webhook`: aviso do gatilho do banco (segredo, 202, classificação e embedding em segundo plano); `POST /embedding`: aviso da conclusão (SQUAD1-116)
 - `app/whatsapp.py` — `POST /whatsapp`: recebe mensagens do WhatsApp pela Evolution API (valida `X-Webhook-Secret`, ignora próprio chip e grupos, trata `@s.whatsapp.net`/`@lid` com 9º dígito e registra em log; SQUAD1-102)
 - `app/ritmo.py` — ritmo do bot no WhatsApp (SQUAD1-143): ignora mensagem repetida ou antiga, espera a pessoa terminar, responde uma vez e divide com o alerta os 3 s entre envios; simulado fora da prod (`WHATSAPP_BOT_ENVIAR`)
 - `app/pendentes.py` — `POST /classificar-pendentes`: rede de segurança do webhook (até 20 ocorrências sem prioridade e até 20 sem embedding por chamada, em segundo plano)
+- `app/bot_agente.py` — agente do bot no WhatsApp (SQUAD1-141): identifica antes, texto fixo para pendente e sem cadastro, conversa pela Gemini só com morador aprovado com contexto e histórico, abre chamado em dois passos, grava a emergência depois da orientação (e garante no código), filtra o que é interno e responde sem a IA quando ela falha
+- `app/bot_travas.py` — travas do bot (SQUAD1-148): números permitidos fora da prod, tamanho máximo, 10 mensagens por minuto e 100 por dia, 1 emergência por hora e o filtro de links de fora, prioridade e prazo; o botão de desligar é `WHATSAPP_BOT_LIGADO`
 - `app/bot_ferramentas.py` — ferramentas do bot no WhatsApp (`identificar_morador`, `abrir_chamado`, `registrar_emergencia`, `atualizar_chamado`, `consultar_chamados`, `registrar_mensagem_conversa`; SQUAD1-142)
 - `app/banco.py` — API REST do Supabase com a chave secreta (ler a ocorrência, chamar
   `gravar_classificacao`)

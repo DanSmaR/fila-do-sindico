@@ -48,6 +48,9 @@ Na `develop`, o serviço roda só local.
     `APP_URL`: o endereço do front do mesmo ambiente, para o link.
   - `WHATSAPP_BOT_ENVIAR`: `true` só na prod; na stage fica `false` (a resposta do bot fica só no log).
     `WHATSAPP_ESPERA_SEGUNDOS`: quanto o bot espera depois da última mensagem (padrão 4).
+    `WHATSAPP_BOT_LIGADO`: `false` desliga o bot (texto fixo, sem a Gemini e sem o banco).
+    `WHATSAPP_NUMEROS_PERMITIDOS`: fora da prod, só esses números falam com o bot (separados por vírgula; vazio, ninguém).
+    `LLM_MODELO_BOT` e `LLM_TIMEOUT_BOT_SEGUNDOS`: modelo do agente do bot e o tempo limite de uma resposta (padrões `gemini-3.5-flash-lite` e 30 s).
 - **Dorme depois de 15 minutos sem uso** e leva cerca de 1 minuto para voltar. Antes de uma
   demo, abra <https://fila-do-sindico-31lo.onrender.com/health> para acordá-lo.
 
@@ -102,6 +105,14 @@ O serviço roda com um processo só: não use `--workers` nem `WEB_CONCURRENCY`.
 
 Os testes não chamam a Evolution: usam um `httpx.MockTransport` e um relógio falso.
 
+### Aviso ao morador
+
+Quando uma ocorrência do formulário (`aplicativo`) ou do WhatsApp (`whatsapp` com morador identificado) recebe responsável (delegação ou "Eu cuido") ou é concluída, o banco cria um pedido em `avisos_morador` (no máximo 1 `encaminhada` e 1 `concluida` por ocorrência, inclusive em grupos) e chama `POST /aviso-morador` com `{id}` (SQUAD1-130).
+
+1. Mesmo `X-Webhook-Secret` (**401** se inválido) e resposta **202** imediata sem corpo.
+2. Fora da prod (`ALERTA_ENVIAR` falso), registra **simulado** sem enviar.
+3. Na prod, compartilha o lock, o intervalo de 3 segundos entre mensagens e a cota diária de 50 envios do chip com `app/alerta.py`, enviando pela Evolution API ao celular normalizado do morador (`*Sindicondo · <Condomínio>*`, título curto sem número, texto do status e link `<APP_URL>/minhas-ocorrencias`). Nunca mostra prioridade, funcionário nem comentário.
+
 ### Classificar pendentes
 
 Rede de segurança para quando o aviso se perde (ai-service fora do ar, reinício no meio da
@@ -145,8 +156,18 @@ Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
    O bot espera `WHATSAPP_ESPERA_SEGUNDOS` depois da última mensagem do mesmo celular e responde uma vez só, com todas juntas.
    O envio divide a vez com o alerta: no mínimo 3 s entre mensagens do chip.
    Com `WHATSAPP_BOT_ENVIAR` falso (local e stage), a resposta fica só no log.
-   Até o agente do bot (`SQUAD1-141`) existir, não há resposta: o log mostra quantas mensagens foram juntadas.
-7. Antes de qualquer demo, chame `GET /health` para acordar o serviço no plano Free do Render.
+   Foto, áudio, vídeo, documento e figurinha vão com uma marca (`[audio sem legenda]`, `[imagem com legenda] ...`), para o agente pedir que a pessoa escreva.
+   Reação e mensagem apagada não vão.
+7. Quem responde é o agente do bot (`app/bot_agente.py`, `SQUAD1-141`).
+   Ele procura o celular no cadastro antes da IA e só grava pelas ferramentas da `SQUAD1-142`.
+   Só morador aprovado fala com a IA; pendente e número sem cadastro recebem um texto fixo.
+   Abrir chamado é em dois passos: o rascunho e, numa resposta seguinte, a confirmação.
+   Emergência (gás, fogo, fumaça, pessoa presa) de morador aprovado é registrada depois de a orientação sair; se a IA orientou e não registrou, o código registra.
+   Se a IA falhar, emergência recebe a orientação fixa da regra 15; o resto recebe o aviso com o link do app.
+   Regras em `docs/decisoes/2026-12-08-squad1-141-agente-do-bot.md`.
+   As travas (`SQUAD1-148`) ficam em `app/bot_travas.py`: 10 mensagens por minuto e 100 por dia por número, teto geral de 10 respostas por minuto e 300 por dia (a emergência nova de morador aprovado fura o teto), 1 texto por hora para número sem cadastro, 6 chamadas da Gemini por minuto, 1 emergência por hora, até 1.000 caracteres por mensagem, filtro de links de fora, prioridade e prazo, números permitidos fora da prod e o botão de desligar.
+   Regras em `docs/decisoes/2026-12-08-squad1-148-travas-do-bot.md`.
+8. Antes de qualquer demo, chame `GET /health` para acordar o serviço no plano Free do Render.
 
 ## Classificação
 
@@ -246,6 +267,7 @@ order by s.created_at desc;
 ## Estrutura
 
 - `app/alerta.py`: `POST /alerta`, o alerta de urgente pelo WhatsApp (veja "Alerta de urgente")
+- `app/aviso_morador.py`: `POST /aviso-morador`, aviso no WhatsApp ao morador ao encaminhar ou concluir (veja "Aviso ao morador")
 - `app/main.py`: rotas (`GET /health` e `POST /classificar`, este com o mesmo segredo do webhook)
 - `app/webhook.py`: `POST /webhook`, o aviso do banco, e `POST /embedding`, o aviso da conclusão
 - `app/pendentes.py`: `POST /classificar-pendentes`, a rede de segurança do webhook e dos embeddings

@@ -20,6 +20,8 @@ client = TestClient(app)
 @pytest.fixture(autouse=True)
 def configuracao(monkeypatch):
     monkeypatch.setattr(settings, "evolution_webhook_secret", SEGREDO_EVOLUTION)
+    # Fora da prod, só os números permitidos falam com o bot (SQUAD1-148).
+    monkeypatch.setattr(settings, "whatsapp_numeros_permitidos", "+5511999998888")
 
 
 class RitmoFalso:
@@ -290,3 +292,66 @@ def test_sem_horario_vai_para_o_ritmo_com_none(ritmo_falso):
 def test_sem_celular_sem_texto_proprio_chip_ou_grupo_nao_vao_para_o_ritmo(ritmo_falso, payload):
     assert enviar_evolution(payload).status_code == 202
     assert ritmo_falso.recebidas == []
+
+
+# --- Mídia para o agente (SQUAD1-141, regra 7) --------------------------------
+
+
+@pytest.mark.parametrize(
+    ("mensagem", "esperado"),
+    [
+        ({"audioMessage": {"mimetype": "audio/ogg", "seconds": 4}}, "[audio sem legenda]"),
+        ({"imageMessage": {"mimetype": "image/jpeg"}}, "[imagem sem legenda]"),
+        (
+            {"imageMessage": {"caption": "Portão quebrado", "mimetype": "image/jpeg"}},
+            "[imagem com legenda] Portão quebrado",
+        ),
+        ({"stickerMessage": {"mimetype": "image/webp"}}, "[figurinha sem legenda]"),
+    ],
+)
+def test_midia_vai_para_o_ritmo_com_a_marca(ritmo_falso, mensagem: dict, esperado: str):
+    assert enviar_evolution(evento_evolution(message=mensagem)).status_code == 202
+    assert [r[1] for r in ritmo_falso.recebidas] == [esperado]
+
+
+@pytest.mark.parametrize(
+    "mensagem",
+    [
+        {"reactionMessage": {"text": "👍", "key": {"id": "X"}}},
+        {"protocolMessage": {"type": 0, "key": {"id": "X"}}},
+    ],
+)
+def test_reacao_e_mensagem_apagada_nao_vao_para_o_ritmo(ritmo_falso, mensagem: dict):
+    assert enviar_evolution(evento_evolution(message=mensagem)).status_code == 202
+    assert ritmo_falso.recebidas == []
+
+
+# --- Números permitidos fora da prod (SQUAD1-148) -----------------------------
+
+
+def test_fora_da_prod_numero_fora_da_lista_nao_vai_para_o_ritmo(ritmo_falso, monkeypatch):
+    monkeypatch.setattr(settings, "whatsapp_numeros_permitidos", "+5511988887777")
+    resposta = enviar_evolution(evento_evolution())
+    assert resposta.status_code == 202
+    assert ritmo_falso.recebidas == []
+
+
+def test_lista_vazia_fora_da_prod_ninguem_fala_com_o_bot(ritmo_falso, monkeypatch):
+    monkeypatch.setattr(settings, "whatsapp_numeros_permitidos", "")
+    enviar_evolution(evento_evolution())
+    assert ritmo_falso.recebidas == []
+
+
+def test_na_prod_a_lista_nao_vale(ritmo_falso, monkeypatch):
+    monkeypatch.setattr(settings, "whatsapp_numeros_permitidos", "")
+    monkeypatch.setattr(settings, "whatsapp_bot_enviar", True)
+    enviar_evolution(evento_evolution())
+    assert len(ritmo_falso.recebidas) == 1
+
+
+def test_lista_aceita_numero_com_espacos_e_tracos(ritmo_falso, monkeypatch):
+    monkeypatch.setattr(
+        settings, "whatsapp_numeros_permitidos", "+55 11 98888-7777, +55 (11) 99999-8888"
+    )
+    enviar_evolution(evento_evolution())
+    assert len(ritmo_falso.recebidas) == 1
