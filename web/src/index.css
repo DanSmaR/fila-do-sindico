@@ -447,6 +447,22 @@ p {
   color: var(--cor-texto-secundario);
 }
 
+/* ---------- Página seguinte nas listas (SQUAD1-171) ---------- */
+
+.paginacao {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espaco-3);
+  margin-top: var(--espaco-4);
+}
+
+.paginacao-posicao {
+  font-size: var(--texto-sm);
+  color: var(--cor-texto-secundario);
+  white-space: nowrap;
+}
+
 /* ---------- Celular ---------- */
 
 @media (max-width: 640px) {

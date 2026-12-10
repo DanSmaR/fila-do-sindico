@@ -1,7 +1,9 @@
 import { UserPlus } from 'lucide-react'
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { Paginacao } from '../components/Paginacao'
 import { deWhatsApp, formatarCelular, paraWhatsApp } from '../lib/celular'
+import { lerTudo, paginar } from '../lib/paginacao'
 import { supabase } from '../lib/supabase'
 import { Topo } from './Placeholders'
 import './Funcionarios.css'
@@ -40,11 +42,16 @@ function ordenar(lista: Funcionario[]) {
 }
 
 // Sem filtro por usuário: o RLS devolve só os funcionários e os condomínios do gestor.
+// Lidos em blocos (SQUAD1-171): o Supabase corta em 1000 linhas. A ordem da tela é a de ordenar().
 function buscarFuncionarios() {
-  return supabase
-    .from('funcionarios')
-    .select('id, nome, celular, funcao, ativo, condominio_id, condominios(nome)')
-    .returns<Funcionario[]>()
+  return lerTudo((inicio, fim) =>
+    supabase
+      .from('funcionarios')
+      .select('id, nome, celular, funcao, ativo, condominio_id, condominios(nome)')
+      .order('id')
+      .range(inicio, fim)
+      .returns<Funcionario[]>(),
+  )
 }
 
 function buscarCondominios() {
@@ -68,6 +75,8 @@ export function Funcionarios() {
   const [carregandoCondominios, setCarregandoCondominios] = useState(true)
   const [erroCondominios, setErroCondominios] = useState<string | null>(null)
   const [filtro, setFiltro] = useState(TODOS)
+  // 10 por página (SQUAD1-171). Trocar o condomínio do filtro volta para a primeira.
+  const [pagina, setPagina] = useState(1)
 
   const [nome, setNome] = useState('')
   const [celular, setCelular] = useState('')
@@ -203,6 +212,7 @@ export function Funcionarios() {
   }
 
   const visiveis = filtro === TODOS ? itens : itens.filter((f) => f.condominio_id === filtro)
+  const atual = paginar(visiveis, pagina)
 
   function formulario() {
     if (carregandoCondominios) return <p className="estado-vazio">Carregando…</p>
@@ -414,7 +424,13 @@ export function Funcionarios() {
         {condominios.length > 1 && (
           <label className="campo funcionarios-filtro">
             <span className="campo-rotulo">Mostrar</span>
-            <select value={filtro} onChange={(e) => setFiltro(e.target.value)}>
+            <select
+              value={filtro}
+              onChange={(e) => {
+                setFiltro(e.target.value)
+                setPagina(1)
+              }}
+            >
               <option value={TODOS}>Todos os condomínios</option>
               {condominios.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -427,34 +443,42 @@ export function Funcionarios() {
         {visiveis.length === 0 ? (
           <p className="estado-vazio">Nenhum funcionário neste condomínio.</p>
         ) : (
-          <table className="funcionarios-tabela">
-            <thead>
-              <tr>
-                <th scope="col">Nome</th>
-                <th scope="col">Função</th>
-                <th scope="col">Celular</th>
-                <th scope="col">Condomínio</th>
-                <th scope="col">Situação</th>
-                <th scope="col">
-                  <span className="funcionarios-oculto">Ações</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {visiveis.map((f) => (
-                <tr key={f.id} className={f.ativo ? undefined : 'funcionarios-desativado'}>
-                  <th scope="row" data-rotulo="Nome">
-                    {f.nome}
+          <>
+            <table className="funcionarios-tabela">
+              <thead>
+                <tr>
+                  <th scope="col">Nome</th>
+                  <th scope="col">Função</th>
+                  <th scope="col">Celular</th>
+                  <th scope="col">Condomínio</th>
+                  <th scope="col">Situação</th>
+                  <th scope="col">
+                    <span className="funcionarios-oculto">Ações</span>
                   </th>
-                  <td data-rotulo="Função">{f.funcao}</td>
-                  <td data-rotulo="Celular">{deWhatsApp(f.celular)}</td>
-                  <td data-rotulo="Condomínio">{f.condominios?.nome ?? 'Condomínio'}</td>
-                  <td data-rotulo="Situação">{f.ativo ? 'Ativo' : 'Desativado'}</td>
-                  <td className="funcionarios-acoes">{acoes(f)}</td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {atual.itens.map((f) => (
+                  <tr key={f.id} className={f.ativo ? undefined : 'funcionarios-desativado'}>
+                    <th scope="row" data-rotulo="Nome">
+                      {f.nome}
+                    </th>
+                    <td data-rotulo="Função">{f.funcao}</td>
+                    <td data-rotulo="Celular">{deWhatsApp(f.celular)}</td>
+                    <td data-rotulo="Condomínio">{f.condominios?.nome ?? 'Condomínio'}</td>
+                    <td data-rotulo="Situação">{f.ativo ? 'Ativo' : 'Desativado'}</td>
+                    <td className="funcionarios-acoes">{acoes(f)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <Paginacao
+              pagina={atual.pagina}
+              totalPaginas={atual.totalPaginas}
+              rotulo="Páginas dos funcionários"
+              aoMudar={setPagina}
+            />
+          </>
         )}
       </>
     )

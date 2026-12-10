@@ -1,5 +1,7 @@
 import { Send } from 'lucide-react'
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react'
+import { Paginacao } from '../components/Paginacao'
+import { lerTudo, paginar } from '../lib/paginacao'
 import { supabase } from '../lib/supabase'
 import { Topo } from './Placeholders'
 import './MinhasOcorrencias.css'
@@ -7,6 +9,8 @@ import './MinhasOcorrencias.css'
 // Página do morador: registrar ocorrência (SQUAD1-27) e lista "Minhas ocorrências" (SQUAD1-28).
 
 const LIMITE_DESCRICAO = 800
+// Mínimo da descrição (SQUAD1-171), sem contar os espaços das pontas. O banco confere de novo.
+const MINIMO_DESCRICAO = 20
 
 type StatusOcorrencia = 'novo' | 'em_andamento' | 'concluido'
 
@@ -55,22 +59,29 @@ function quando(dataIso: string): string {
   return formatoData.format(data)
 }
 
-// O RLS devolve só as ocorrências que o morador registrou.
+// O RLS devolve só as ocorrências que o morador registrou. Lidas em blocos (SQUAD1-171): o
+// Supabase corta em 1000 linhas.
 function buscarOcorrencias() {
-  return supabase
-    .from('ocorrencias')
-    .select('id, local, descricao, status, created_at')
-    .order('created_at', { ascending: false })
-    .returns<Ocorrencia[]>()
+  return lerTudo((inicio, fim) =>
+    supabase
+      .from('ocorrencias')
+      .select('id, local, descricao, status, created_at')
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(inicio, fim)
+      .returns<Ocorrencia[]>(),
+  )
 }
 
 type ListaProps = {
   carregando: boolean
   erro: string | null
   itens: Ocorrencia[]
+  pagina: number
+  aoMudarPagina: (pagina: number) => void
 }
 
-function ListaOcorrencias({ carregando, erro, itens }: ListaProps) {
+function ListaOcorrencias({ carregando, erro, itens, pagina, aoMudarPagina }: ListaProps) {
   if (carregando) return <p className="estado-vazio">Carregando…</p>
   if (erro) {
     return (
@@ -83,22 +94,33 @@ function ListaOcorrencias({ carregando, erro, itens }: ListaProps) {
     return <p className="estado-vazio">Você ainda não registrou nenhuma ocorrência.</p>
   }
 
+  // 10 por página (SQUAD1-171), das mais novas para as mais antigas.
+  const atual = paginar(itens, pagina)
+
   return (
-    <ul>
-      {itens.map((o) => (
-        <li key={o.id} className={o.status === 'concluido' ? 'cartao cartao-apagado' : 'cartao'}>
-          <p className="cartao-meta">
-            <span className="ocorrencias-status">{ROTULO_STATUS[o.status]}</span>
-            {' · '}
-            <time dateTime={o.created_at} title={new Date(o.created_at).toLocaleString('pt-BR')}>
-              {quando(o.created_at)}
-            </time>
-          </p>
-          <p className="cartao-titulo">{o.local ?? 'Local não informado'}</p>
-          <p className="ocorrencias-descricao">{o.descricao}</p>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul>
+        {atual.itens.map((o) => (
+          <li key={o.id} className={o.status === 'concluido' ? 'cartao cartao-apagado' : 'cartao'}>
+            <p className="cartao-meta">
+              <span className="ocorrencias-status">{ROTULO_STATUS[o.status]}</span>
+              {' · '}
+              <time dateTime={o.created_at} title={new Date(o.created_at).toLocaleString('pt-BR')}>
+                {quando(o.created_at)}
+              </time>
+            </p>
+            <p className="cartao-titulo">{o.local ?? 'Local não informado'}</p>
+            <p className="ocorrencias-descricao">{o.descricao}</p>
+          </li>
+        ))}
+      </ul>
+      <Paginacao
+        pagina={atual.pagina}
+        totalPaginas={atual.totalPaginas}
+        rotulo="Páginas de Minhas ocorrências"
+        aoMudar={aoMudarPagina}
+      />
+    </>
   )
 }
 
@@ -106,6 +128,7 @@ export function MinhasOcorrencias() {
   const [itens, setItens] = useState<Ocorrencia[]>([])
   const [carregando, setCarregando] = useState(true)
   const [erroLista, setErroLista] = useState<string | null>(null)
+  const [pagina, setPagina] = useState(1)
 
   const [local, setLocal] = useState('')
   const [descricao, setDescricao] = useState('')
@@ -137,6 +160,10 @@ export function MinhasOcorrencias() {
       setErroEnvio('Descreva o problema.')
       return
     }
+    if (descricao.trim().length < MINIMO_DESCRICAO) {
+      setErroEnvio(`Descreva o problema com pelo menos ${MINIMO_DESCRICAO} caracteres.`)
+      return
+    }
 
     setEnviando(true)
     // Condomínio, autor e status são definidos pelo banco a partir do cadastro do morador.
@@ -155,6 +182,8 @@ export function MinhasOcorrencias() {
     setLocal('')
     setDescricao('')
     setSucesso(true)
+    // A nova ocorrência entra no topo da lista: volta para a primeira página.
+    setPagina(1)
     carregar()
   }
 
@@ -189,7 +218,7 @@ export function MinhasOcorrencias() {
               aria-describedby="descricao-contador"
             />
             <span id="descricao-contador" className="ocorrencias-contador">
-              {descricao.length}/{LIMITE_DESCRICAO}
+              {descricao.length}/{LIMITE_DESCRICAO} (mínimo {MINIMO_DESCRICAO})
             </span>
           </label>
 
@@ -212,7 +241,13 @@ export function MinhasOcorrencias() {
         <section className="ocorrencias-lista" aria-labelledby="titulo-lista">
           <h2 id="titulo-lista">Minhas ocorrências</h2>
 
-          <ListaOcorrencias carregando={carregando} erro={erroLista} itens={itens} />
+          <ListaOcorrencias
+            carregando={carregando}
+            erro={erroLista}
+            itens={itens}
+            pagina={pagina}
+            aoMudarPagina={setPagina}
+          />
         </section>
       </main>
     </>

@@ -111,7 +111,7 @@ def test_isolamento_de_ocorrencias_por_morador_e_condominio(api):
     id_morador, morador = sessao(api, "morador.ana@teste.local")
     _, aurora = sessao(api, "gestor.aurora@teste.local")
     _, bosque = sessao(api, "gestor.bosque@teste.local")
-    id_proprio = rpc(api, "registrar_ocorrencia", morador, p_descricao="Ocorrência da Ana")
+    id_proprio = rpc(api, "registrar_ocorrencia", morador, p_descricao="Ocorrência feita pela Ana")
 
     def visiveis(usuario):
         return (

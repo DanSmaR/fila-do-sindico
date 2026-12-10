@@ -27,6 +27,8 @@ npm run build     # checagem de tipos + build
 - `src/lib/cnpj.ts` — máscara e limpeza de CNPJ.
 - `src/lib/celular.ts` — máscara do celular e conversão para o formato do WhatsApp
   (`5511999998888`, como o banco guarda).
+- `src/lib/paginacao.ts` — leitura em blocos de 1000 (`lerTudo`, passa do corte do Supabase)
+  e página de 10 itens (`paginar`) das listas; os botões ficam em `src/components/Paginacao.tsx`.
 - `src/lib/sugestaoFuncionario.ts` — seleção da sugestão mais recente, ordenação da janela
   de delegar, responsáveis gestores e mensagens de erro na delegação e assunção.
 - `src/lib/tarefasAbertas.ts` — lista de tarefas abertas do funcionário pelo link da tarefa,
@@ -63,6 +65,8 @@ npm run build     # checagem de tipos + build
 
 - Nova página: siga a skill `.claude/skills/nova-tela/SKILL.md`.
 - Toda página que busca dados trata três estados: carregando, erro e lista vazia.
+- Lista que cresce com o uso lê com `lerTudo` (com `.order` estável e `.range`) e mostra 10
+  por vez com `paginar` e `<Paginacao>` (SQUAD1-171). Uma consulta sem `.range` para em 1000 linhas.
 - Mensagens de erro para o usuário em português e sem detalhe técnico; o detalhe vai para o
   `console.error`.
 - `RequireRole` só controla navegação. Nunca confie nele para esconder dados: quem garante o
