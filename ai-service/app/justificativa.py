@@ -104,7 +104,9 @@ def montar_pergunta(descricao: str, local: str | None, urgencia: Urgencia) -> st
 
 
 def precisa_resumir_titulo(descricao: str) -> bool:
-    return len(" ".join(descricao.split())) > LIMITE_TITULO
+    return len(descricao.strip().splitlines()) > 1 or (
+        len(" ".join(descricao.split())) > LIMITE_TITULO
+    )
 
 
 def criar_modelo() -> Model:

@@ -1,7 +1,7 @@
 """Título curto da ocorrência (SQUAD1-113, história S3.2).
 
-A IA resume relatos longos na mesma chamada do motivo (app/justificativa.py).
-Relatos curtos e a reserva para falhas da IA usam o próprio relato.
+A IA resume relatos longos ou com várias linhas na mesma chamada do motivo (app/justificativa.py).
+Relatos curtos de uma linha e a reserva para falhas da IA usam o próprio relato.
 
 O título vai no card, na janela e no alerta (S3.3), então os dois caminhos passam pela mesma
 limpeza: tira e-mails, telefones, CPF e números de apartamento ou unidade. Nomes de pessoas o
@@ -74,7 +74,7 @@ def titulo_pelas_primeiras_palavras(descricao: str) -> str:
 
 
 def titulo_final(titulo_da_ia: str | None, descricao: str) -> str:
-    """Usa o resumo da IA quando o relato passa do limite e há um título disponível."""
+    """Usa o resumo da IA quando o relato precisa dele e há um título disponível."""
     if precisa_resumir_titulo(descricao) and (texto := limpar(titulo_da_ia or "")):
         return _arrumar(texto)
     return titulo_pelas_primeiras_palavras(descricao)

@@ -86,6 +86,20 @@ def test_classificar_usa_o_titulo_da_ia(com_chave, monkeypatch):
     assert resultado.classificacao.justificativa == FRASE
 
 
+def test_classificar_resume_relato_curto_com_varias_linhas(com_chave, monkeypatch):
+    relato = "Socorro\ncheiro de gás no bloco B"
+    modelo = gemini_responde("Cheiro de gás no bloco B")
+    monkeypatch.setattr(justificativa, "criar_modelo", lambda: modelo)
+
+    resultado = classificar(OcorrenciaEntrada(descricao=relato), decisor=decisor_urgente)
+
+    assert resultado.titulo == "Cheiro de gás no bloco B"
+    assert len(modelo.recebidas) == 1
+    pergunta = justificativa.montar_pergunta(relato, None, "urgente")
+    assert "Resuma a descrição no campo titulo." in pergunta
+    assert f"<<<\n{relato}\n>>>" in pergunta
+
+
 def test_instrucoes_pedem_o_titulo_com_o_limite_e_sem_dado_pessoal():
     instrucoes = " ".join(justificativa.INSTRUCOES.split())
     assert f"Até {LIMITE_TITULO} caracteres" in instrucoes
