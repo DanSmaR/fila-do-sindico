@@ -156,7 +156,10 @@ Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
    O bot espera `WHATSAPP_ESPERA_SEGUNDOS` depois da última mensagem do mesmo celular e responde uma vez só, com todas juntas.
    O envio divide a vez com o alerta: no mínimo 3 s entre mensagens do chip.
    Com `WHATSAPP_BOT_ENVIAR` falso (local e stage), a resposta fica só no log.
-   Foto, áudio, vídeo, documento e figurinha vão com uma marca (`[audio sem legenda]`, `[imagem com legenda] ...`), para o agente pedir que a pessoa escreva.
+   Foto, áudio, vídeo, documento e figurinha vão com uma marca (`[audio sem legenda]`, `[imagem com legenda] ...`); áudio, vídeo e arquivo, para o agente pedir que a pessoa escreva.
+   A foto também tem a referência guardada (`app/fotos.py`, `SQUAD1-162`): até 3 fotos do assunto vão junto no chamado que o bot abrir.
+   Depois de a resposta sair, cada foto é baixada pela Evolution (`/chat/getBase64FromMediaMessage`), conferida pelo tipo real (JPEG, PNG ou WebP) e pelo tamanho (até 5 MB), enviada ao bucket privado `fotos_chamados` e ligada ao chamado por `bot_anexar_foto`.
+   Foto mandada depois de o chamado estar aberto não entra; o gestor vê as fotos na janela da ocorrência.
    Reação e mensagem apagada não vão.
 7. Quem responde é o agente do bot (`app/bot_agente.py`, `SQUAD1-141`).
    Ele procura o celular no cadastro antes da IA e só grava pelas ferramentas da `SQUAD1-142`.

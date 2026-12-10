@@ -379,3 +379,24 @@ def registrar_mensagem_conversa(
         conversa_id=UUID(dados["conversa_id"]),
         mensagem_id=UUID(dados["mensagem_id"]),
     )
+
+
+def anexar_foto(
+    celular: str, ocorrencia_id: UUID, caminho: str, tipo_mime: str, tamanho_bytes: int
+) -> UUID:
+    """Liga ao chamado a foto já enviada ao Storage (SQUAD1-162). O banco confere que o chamado
+    é do bot, deste celular e da última hora, o tipo, o tamanho, o caminho e o limite de 3."""
+    celular_norm = _validar_celular_autorizado(celular)
+    dados = _chamar_rpc(
+        "bot_anexar_foto",
+        {
+            "p_celular": celular_norm,
+            "p_ocorrencia_id": str(ocorrencia_id),
+            "p_storage_path": caminho,
+            "p_tipo_mime": tipo_mime,
+            "p_tamanho_bytes": tamanho_bytes,
+        },
+    )
+    if not isinstance(dados, str):
+        raise ErroFerramentaBot("Resposta inesperada ao anexar foto.")
+    return UUID(dados)

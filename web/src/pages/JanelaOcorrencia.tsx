@@ -7,6 +7,7 @@ import { dataCompleta, tempoRelativo } from '../lib/tempo'
 import { tituloDaOcorrencia } from '../lib/tituloDaOcorrencia'
 import { AtividadeOcorrencia } from './AtividadeOcorrencia'
 import { ConversaWhatsApp } from './ConversaWhatsApp'
+import { FotosDoChamado } from './FotosDoChamado'
 import { EtiquetaPrioridade, MotivoPrioridade, SeletorPrioridade, type DecisaoPrioridade } from './PrioridadeNoCard'
 import './DelegarOcorrencia.css'
 import './JanelaOcorrencia.css'
@@ -322,6 +323,7 @@ export function JanelaOcorrencia({
                   {erroAoTirar && <p role="alert" className="aviso aviso-erro">{erroAoTirar}</p>}
                   {avisoRelatos && <p role="status" className="campo-ajuda campo-ajuda-ok">{avisoRelatos}</p>}
                 </section>
+                <FotosDoChamado key={`fotos-${ocorrencia.id}`} ocorrenciaId={ocorrencia.id} />
                 {dadosRelato?.origem === 'whatsapp' && (
                   <ConversaWhatsApp key={ocorrencia.id} ocorrenciaId={ocorrencia.id} />
                 )}

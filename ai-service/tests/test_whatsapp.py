@@ -355,3 +355,36 @@ def test_lista_aceita_numero_com_espacos_e_tracos(ritmo_falso, monkeypatch):
     )
     enviar_evolution(evento_evolution())
     assert len(ritmo_falso.recebidas) == 1
+
+
+# --- Fotos (SQUAD1-162) -------------------------------------------------------
+
+
+@pytest.fixture
+def sem_fotos():
+    from app import fotos
+
+    fotos.esquecer()
+    yield fotos
+    fotos.esquecer()
+
+
+def test_foto_tem_a_referencia_guardada(sem_fotos):
+    imagem = {"imageMessage": {"mimetype": "image/jpeg", "fileLength": "48213"}}
+    enviar_evolution(evento_evolution(message_id="FOTO_1", message=imagem))
+    guardadas = sem_fotos.retirar("+5511999998888")
+    assert guardadas == [sem_fotos.FotoRecebida("FOTO_1", 48213)]
+
+
+def test_texto_audio_e_foto_repetida_nao_guardam_foto(sem_fotos, ritmo_falso, monkeypatch):
+    enviar_evolution(evento_evolution(message_id="T1"))
+    enviar_evolution(evento_evolution(message_id="A1", message={"audioMessage": {}}))
+    monkeypatch.setattr(ritmo_falso, "receber", lambda *a: False)
+    enviar_evolution(evento_evolution(message_id="F1", message={"imageMessage": {}}))
+    assert sem_fotos.retirar("+5511999998888") == []
+
+
+def test_foto_de_numero_fora_da_lista_nao_e_guardada(sem_fotos, monkeypatch):
+    monkeypatch.setattr(settings, "whatsapp_numeros_permitidos", "+5511900000001")
+    enviar_evolution(evento_evolution(message_id="F1", message={"imageMessage": {}}))
+    assert sem_fotos.retirar("+5511999998888") == []
