@@ -97,6 +97,14 @@ class MensagemRegistrada:
     mensagem_id: UUID
 
 
+@dataclass(frozen=True)
+class ConversaRecente:
+    """Conversa em andamento lida do banco (SQUAD1-164): (direção, texto), da mais antiga."""
+
+    conversa_id: UUID | None
+    mensagens: tuple[tuple[str, str], ...]
+
+
 def normalizar_celular_banco(numero: str | None) -> str | None:
     """Normaliza para o padrão do banco (`55` + DDD + `9` + 8 dígitos), preservando DDD `55`."""
     texto = re.sub(r"^whatsapp:", "", (numero or "").strip(), flags=re.IGNORECASE)
@@ -388,4 +396,30 @@ def registrar_mensagem_conversa(
     return MensagemRegistrada(
         conversa_id=UUID(dados["conversa_id"]),
         mensagem_id=UUID(dados["mensagem_id"]),
+    )
+
+
+def ler_conversa_recente(celular: str) -> ConversaRecente:
+    """As 10 últimas mensagens (até 3 horas) da conversa aberta e sem chamado do celular.
+
+    Serve para o bot refazer o histórico depois de um reinício (SQUAD1-164).
+    """
+    celular_norm = normalizar_celular_banco(celular)
+    if celular_norm is None:
+        raise ErroFerramentaBot("Celular inválido.")
+    dados = _chamar_rpc("bot_ler_conversa_recente", {"p_celular": celular_norm})
+    if not isinstance(dados, dict) or not isinstance(dados.get("mensagens"), list):
+        raise ErroFerramentaBot("Resposta inesperada ao ler a conversa.")
+    mensagens = tuple(
+        (item["direcao"], item["conteudo"])
+        for item in dados["mensagens"]
+        if isinstance(item, dict)
+        and item.get("direcao") in ("entrada", "saida")
+        and isinstance(item.get("conteudo"), str)
+        and item["conteudo"].strip()
+    )
+    conversa_id = dados.get("conversa_id")
+    return ConversaRecente(
+        conversa_id=UUID(conversa_id) if conversa_id else None,
+        mensagens=mensagens,
     )

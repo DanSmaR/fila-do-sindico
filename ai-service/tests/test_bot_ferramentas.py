@@ -14,6 +14,7 @@ from app.bot_ferramentas import (
     atualizar_chamado,
     consultar_chamados,
     identificar_morador,
+    ler_conversa_recente,
     normalizar_celular_banco,
     registrar_emergencia,
     registrar_mensagem_conversa,
@@ -373,3 +374,53 @@ def test_local_vai_sem_espacos_sobrando():
     assert bot_ferramentas.validar_local("  garagem,   vaga 12 ") == "garagem, vaga 12"
     assert bot_ferramentas.validar_local("   ") is None
     assert bot_ferramentas.validar_local("a" * 200) == "a" * 200
+
+
+# --- ler_conversa_recente (SQUAD1-164) ---------------------------------------
+
+
+def test_ler_conversa_recente_devolve_as_mensagens_na_ordem(monkeypatch):
+    conversa_id = uuid4()
+    pedidos = cliente_falso(
+        monkeypatch,
+        lambda _: httpx.Response(
+            200,
+            json={
+                "conversa_id": str(conversa_id),
+                "mensagens": [
+                    {"direcao": "entrada", "conteudo": "tem um vazamento"},
+                    {"direcao": "saida", "conteudo": "Onde está vazando?"},
+                    {"direcao": "outra", "conteudo": "ignorada"},
+                    {"direcao": "entrada", "conteudo": "   "},
+                ],
+            },
+        ),
+    )
+
+    recente = ler_conversa_recente("whatsapp:+551188887777")
+
+    assert pedidos[0].url.path == "/rest/v1/rpc/bot_ler_conversa_recente"
+    assert json.loads(pedidos[0].content) == {"p_celular": "5511988887777"}
+    assert recente.conversa_id == conversa_id
+    assert recente.mensagens == (
+        ("entrada", "tem um vazamento"),
+        ("saida", "Onde está vazando?"),
+    )
+
+
+def test_ler_conversa_recente_sem_conversa(monkeypatch):
+    cliente_falso(
+        monkeypatch,
+        lambda _: httpx.Response(200, json={"conversa_id": None, "mensagens": []}),
+    )
+    recente = ler_conversa_recente("5511900000301")
+    assert recente.conversa_id is None
+    assert recente.mensagens == ()
+
+
+def test_ler_conversa_recente_recusa_celular_invalido_e_resposta_estranha(monkeypatch):
+    with pytest.raises(ErroFerramentaBot):
+        ler_conversa_recente("abc")
+    cliente_falso(monkeypatch, lambda _: httpx.Response(200, json=[]))
+    with pytest.raises(ErroFerramentaBot):
+        ler_conversa_recente("5511900000301")
