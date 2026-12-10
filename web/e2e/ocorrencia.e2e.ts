@@ -60,7 +60,8 @@ test('morador cadastra ocorrência e acompanha o status atualizado pelo gestor',
   browser,
 }) => {
   const sufixo = Date.now().toString()
-  const nome = `Morador CI ${sufixo}`
+  // O nome só aceita letras (SQUAD1-172): o sufixo vira letras (0 → a, 1 → b...).
+  const nome = `Morador CI ${sufixo.replace(/\d/g, (d) => String.fromCharCode(97 + Number(d)))}`
   const email = `morador.${sufixo}@teste.local`
   const local = `Garagem CI ${sufixo}`
   const gestor = await browser.newPage({ baseURL: 'http://127.0.0.1:5173' })
