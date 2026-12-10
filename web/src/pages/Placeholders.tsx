@@ -1,4 +1,4 @@
-import { Building2, LogOut } from 'lucide-react'
+import { LogOut } from 'lucide-react'
 import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
 import { useAuth, type Profile } from '../auth/AuthProvider'
 import { CadastrosPendentes } from './CadastrosPendentes'
@@ -11,10 +11,7 @@ export function Topo() {
   return (
     <header className="topo">
       <div className="topo-marca">
-        <span className="topo-marca-icone">
-          <Building2 size={20} aria-hidden />
-        </span>
-        Sindicondo
+        <img className="logo logo-topo" src="/logo-sindicondo.png" alt="Sindicondo" />
       </div>
       <span className="subtitulo">{profile?.nome}</span>
       {profile?.role === 'gestor' && (

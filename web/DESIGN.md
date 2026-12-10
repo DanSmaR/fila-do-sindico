@@ -76,7 +76,7 @@ fundo do cartão inteiro.
 
 | Componente | Classes | Notas |
 | --- | --- | --- |
-| Topo do app | `.topo`, `.topo-marca`, `.topo-marca-icone` | Ícone `Building2` em fundo verde-claro + "Sindicondo" |
+| Topo do app | `.topo`, `.topo-marca`, `img.logo.logo-topo` | Logo do Sindicondo (`public/logo-sindicondo.png`) com 32 px de altura e `alt="Sindicondo"` |
 | Navegação do topo | `<nav class="topo-nav">` + `.botao` (`NavLink`) | Página atual (`aria-current`) com borda e texto azul-petróleo |
 | Página larga (quadro) | `.pagina` | Até 1520 px |
 | Página de formulário | `.pagina-estreita` | Até 576 px, centralizada |
@@ -98,7 +98,7 @@ fundo do cartão inteiro.
 | Lista vazia | `.estado-vazio` | Sempre uma frase, nunca espaço em branco |
 | Janela (modal) | `<dialog class="janela">` com `showModal()` | Flutua com `--sombra-flutuante` sobre `--cor-fundo-janela`. Esc fecha. Ex.: "Delegar" no painel |
 | Login e cadastro | `.tela-centralizada` > `.caixa` | Caixa branca centralizada na vertical e na horizontal |
-| Marca na caixa | `.topo-marca .caixa-marca` | Logo no alto da `.caixa` |
+| Marca na caixa | `.topo-marca .caixa-marca` + `img.logo.logo-caixa` | Logo no alto da `.caixa`, com 40 px de altura |
 | Links da caixa | `<nav class="caixa-links">` | Pé da `.caixa` ("Criar conta", "Já tenho conta"); texto secundário |
 
 ### Exemplo de formulário
@@ -137,7 +137,7 @@ fundo do cartão inteiro.
 Biblioteca **`lucide-react`** (a mesma do protótipo). Tamanho 16 px em botões e metadados,
 20 px no topo. Ícone decorativo leva `aria-hidden`; botão só com ícone leva `aria-label`.
 
-Ícones já usados no protótipo: `Building2` (marca), `ArrowLeft` (voltar), `Plus` (registrar),
+Ícones já usados no protótipo: `ArrowLeft` (voltar), `Plus` (registrar),
 `Send` (enviar), `Search` (busca), `ChevronDown` (filtros), `User` (quem registrou), `Clock`
 (tempo), `CircleCheck` (concluir), `Ellipsis` (mais ações).
 

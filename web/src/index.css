@@ -365,6 +365,20 @@ p {
   margin-bottom: var(--espaco-6);
 }
 
+/* Logo (imagem de 1016 x 224). A altura manda; a largura acompanha. */
+.logo {
+  display: block;
+  width: auto;
+}
+
+.logo-topo {
+  height: 32px;
+}
+
+.logo-caixa {
+  height: 40px;
+}
+
 /* Links no pé da .caixa (ex.: "Criar conta", "Já tenho conta"). Texto secundário, para o
    botão principal seguir como única ação em destaque. */
 .caixa-links {
