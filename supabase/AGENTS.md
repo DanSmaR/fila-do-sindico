@@ -129,6 +129,23 @@ O trigger `handle_new_user` valida e normaliza os campos (incluindo o 9º dígit
 solicitação de vínculo pendente. Campo faltando ou celular de morador já ativo no mesmo condomínio = o cadastro falha com a mensagem do erro (duplicidade entre pendentes é barrada na aprovação em `aprovar_solicitacao_vinculo`).
 Como o `supabase.auth.signUp()` mascara erros de trigger em uma mensagem genérica, o front consulta `celular_morador_disponivel(p_condominio_id, p_celular)` antes do `signUp` para exibir o aviso específico de celular duplicado, enquanto o `handle_new_user` segue como trava definitiva no banco.
 
+### Regras dos campos (`SQUAD1-172`)
+
+As mesmas do front (`web/src/lib/validacao.ts`), no gatilho `private.conferir_campos_texto()` (`security definer`, porque quem escreve não tem acesso ao schema `private`).
+Ele confere só o campo que está sendo escrito ou alterado: uma linha antiga fora da regra continua podendo ser aprovada, desativada ou mudar de status.
+Nos campos curtos (nomes, unidade, bloco e local), tira os espaços das pontas e junta os repetidos antes de gravar.
+Erro de regra: código `23514`, com a mensagem em português.
+Na aprovação, `aprovar_solicitacao_condominio` e `aprovar_solicitacao_vinculo` ligam `fila.copiando_pedido` na transação: o condomínio e a unidade de um pedido antigo são copiados como estavam, mesmo fora das regras.
+
+| Campo | Regra |
+| --- | --- |
+| `condominios.cnpj` e `solicitacoes_condominio.cnpj` | Com letras e números, como a Receita emite desde julho de 2026: 12 caracteres de `0-9` ou `A-Z` e 2 dígitos verificadores certos (`private.cnpj_valido`). `cadastrar_condominio` limpa a pontuação e passa para maiúscula |
+| `condominios.nome` e `solicitacoes_condominio.nome_condominio` | De 2 a 120 caracteres |
+| `imoveis.bloco`, `imoveis.unidade`, `solicitacoes_vinculo.bloco_solicitado` e `unidade_solicitada` | Até 20 caracteres |
+| `motivo_recusa` (as duas solicitações) e `vinculos.motivo_encerramento` | Até 800 caracteres |
+| `ocorrencias.local` | Até 200 caracteres |
+| `profiles.nome` e `funcionarios.nome` | Letras (com acento), separadas por um espaço, apóstrofo ou hífen, de 2 a 100 caracteres (`private.nome_de_pessoa_valido`) |
+
 ### Funções chamadas pelo front (`supabase.rpc`)
 
 Em ordem alfabética: a função nova entra no lugar dela, não no fim.
@@ -141,7 +158,7 @@ Em ordem alfabética: a função nova entra no lugar dela, não no fim.
 | `aprovar_solicitacao_vinculo(p_solicitacao_id)` | gestor ativo do condomínio |
 | `assumir_ocorrencia(p_ocorrencia_id)` | gestor ativo do condomínio ("Eu cuido"). Não vale para ocorrência concluída. Muda o status para `em_andamento` (com histórico), revoga a delegação ativa, grava quem chama em `responsaveis_gestor` e registra `assumiu` em `decisoes_responsavel`. Repetir com o mesmo gestor não muda nada |
 | `buscar_casos_parecidos(p_ocorrencia_id)` | gestor ativo do condomínio da ocorrência. Devolve até 3 ocorrências concluídas parecidas (semelhança cosseno `>= 0.88`, qualquer prioridade) apenas da carteira de condomínios do gestor autenticado: `ocorrencia_id`, `condominio_id`, `condominio_nome`, `titulo_curto`, `local`, `descricao`, `concluido_em`, `comentario_conclusao`, `semelhanca`. Sem caso parecido ou fora da carteira, devolve lista vazia |
-| `cadastrar_condominio(p_nome, p_cnpj)` | gestor. **Sprint 1:** cria o condomínio e o vínculo de gestor já ativo; CNPJ com 14 dígitos, único |
+| `cadastrar_condominio(p_nome, p_cnpj)` | gestor. **Sprint 1:** cria o condomínio e o vínculo de gestor já ativo; CNPJ com 14 caracteres (letras e números, dígitos verificadores certos), único |
 | `cadastrar_funcionario(p_condominio_id, p_nome, p_celular, p_funcao)` | gestor ativo do condomínio. Devolve o `id`. `p_celular` só com dígitos (`5511999998888`; o front converte a máscara); nome até 120 e função até 60 caracteres (a função tira os espaços das pontas). Recusa celular já usado por um funcionário ativo do mesmo condomínio |
 | `casos_parecidos_da_tarefa(p_token)` | quem tem o link (`anon` ou `authenticated`). Só com o link ativo: até 3 linhas com uma coluna, `comentario`, o comentário de conclusão de cada caso parecido da carteira do síndico que enviou a tarefa. Só comentários com `comentario_compartilhavel` (escritos depois da SQUAD1-118), com e-mail, CPF, telefone e número de unidade trocados por `[removido]` (`private.limpar_dados_pessoais`, melhor esforço). Nada de link, condomínio, morador, relato ou funcionário. Antes da busca da SQUAD1-108 existir, ou se ela falhar, lista vazia (SQUAD1-118) |
 | `casos_parecidos_da_tarefa_da_lista(p_token, p_delegacao_id)` | quem tem o link (`anon` ou `authenticated`). Como `casos_parecidos_da_tarefa`, para uma tarefa escolhida na lista de tarefas abertas: a delegação precisa ser do mesmo funcionário ativo e do mesmo condomínio do link (SQUAD1-131) |
