@@ -23,7 +23,7 @@ from urllib.parse import unquote
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 
 from app import bot_travas as travas
-from app import fotos
+from app import fotos, midias
 from app.config import settings
 from app.ritmo import ritmo
 
@@ -35,6 +35,9 @@ _PADRAO_CELULAR_CANONICO = re.compile(r"\+55[1-9]{2}9[0-9]{8}")
 _EVENTOS_MENSAGEM = frozenset({"messages.upsert", "MESSAGES_UPSERT"})
 _SUFIXOS_IGNORADOS = ("@g.us", "@broadcast", "@newsletter")
 _MIDIAS_PARA_O_BOT = frozenset({"imagem", "video", "audio", "documento", "figurinha"})
+_MARCA_DIGITADA = re.compile(
+    r"^\[\s*(audio|áudio|imagem|foto|video|vídeo|documento|figurinha)", re.I
+)
 
 
 def conferir_segredo_evolution(x_webhook_secret: Annotated[str | None, Header()] = None) -> None:
@@ -253,7 +256,31 @@ async def receber_mensagem_whatsapp(request: Request) -> Response:
                 fotos.FotoRecebida(mensagem.message_id, _tamanho_da_foto(corpo_msg)),
                 time.time(),
             )
+        if aceita and mensagem.midia in ("audio", "imagem") and isinstance(corpo_msg, dict):
+            # S4.2: o bot baixa e entende o áudio ou a foto antes de responder.
+            bloco = _desembrulhar_mensagem(corpo_msg).get(
+                "audioMessage" if mensagem.midia == "audio" else "imageMessage"
+            )
+            bloco = bloco if isinstance(bloco, dict) else {}
+            midias.guardar(
+                mensagem.celular,
+                midias.MidiaRecebida(
+                    mensagem.midia,
+                    mensagem.message_id,
+                    _inteiro(bloco.get("fileLength")),
+                    _inteiro(bloco.get("seconds")),
+                ),
+                time.time(),
+            )
     return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+def _inteiro(valor: object) -> int | None:
+    """fileLength e seconds vêm como número ou texto."""
+    try:
+        return int(valor) if valor is not None else None  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
 
 
 def _tamanho_da_foto(mensagem: dict[str, Any]) -> int | None:
@@ -272,6 +299,10 @@ def texto_para_o_bot_de(mensagem: MensagemWhatsApp) -> str:
     """
     texto = mensagem.texto.strip()
     if mensagem.midia == "nenhuma":
+        # Revisão de segurança (10/12): texto escrito que imita a marca de mídia ("[audio sem
+        # legenda]") perde os colchetes, para não ser confundido com um áudio de verdade.
+        if _MARCA_DIGITADA.match(texto):
+            texto = "(" + texto[1:].replace("]", ")", 1)
         return texto
     # Reação, mensagem apagada ou editada e outros avisos ("outro") não pedem resposta.
     if mensagem.midia not in _MIDIAS_PARA_O_BOT:
