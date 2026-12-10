@@ -24,6 +24,8 @@ ROTULO_STATUS_MORADOR: dict[str, str] = {
 }
 
 LIMITE_DESCRICAO = 800
+# Mesmo limite da coluna ocorrencias.local e do formulário do app (SQUAD1-172).
+LIMITE_LOCAL = 200
 LIMITE_MENSAGEM = 4000
 
 
@@ -215,6 +217,14 @@ def _validar_descricao(descricao: str) -> str:
     return texto
 
 
+def validar_local(local: str | None) -> str | None:
+    """Local sem espaços sobrando, ou None. Recusa o que passa do limite (SQUAD1-172)."""
+    texto = " ".join((local or "").split()) or None
+    if texto is not None and len(texto) > LIMITE_LOCAL:
+        raise ErroFerramentaBot(f"O local pode ter no máximo {LIMITE_LOCAL} caracteres.")
+    return texto
+
+
 def abrir_chamado(
     celular: str,
     descricao: str,
@@ -228,7 +238,7 @@ def abrir_chamado(
     """Abre ocorrência comum (origem whatsapp). Recusa pendentes e não cadastrados."""
     celular_norm = _validar_celular_autorizado(celular)
     texto = _validar_descricao(descricao)
-    local_limpo = (local or "").strip() or None
+    local_limpo = validar_local(local)
     dados = _chamar_rpc(
         "bot_abrir_chamado",
         {
@@ -266,7 +276,7 @@ def registrar_emergencia(
     """Registra emergência imediata como Urgente (dispara S3.3). Só morador aprovado."""
     celular_norm = _validar_celular_autorizado(celular)
     texto = _validar_descricao(descricao)
-    local_limpo = (local or "").strip() or None
+    local_limpo = validar_local(local)
     dados = _chamar_rpc(
         "bot_registrar_emergencia",
         {
@@ -301,7 +311,7 @@ def atualizar_chamado(
     """Complementa chamado de emergência aberto pelo WhatsApp com o que faltava."""
     celular_norm = _validar_celular_autorizado(celular)
     complemento = (descricao_complemento or "").strip() or None
-    local_limpo = (local or "").strip() or None
+    local_limpo = validar_local(local)
     if complemento is None and local_limpo is None:
         raise ErroFerramentaBot("Informe o complemento ou o local da ocorrência.")
     dados = _chamar_rpc(

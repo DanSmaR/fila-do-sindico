@@ -349,3 +349,27 @@ def test_registrar_mensagem_valida_direcao_e_texto():
 def test_link_minhas_ocorrencias_usa_settings_app_url(monkeypatch):
     monkeypatch.setattr(bot_ferramentas.settings, "app_url", "https://sindicondo.app/")
     assert bot_ferramentas.link_minhas_ocorrencias() == "https://sindicondo.app/minhas-ocorrencias"
+
+
+# --- Local com limite (SQUAD1-172) --------------------------------------------
+
+
+@pytest.mark.parametrize("funcao", [abrir_chamado, registrar_emergencia])
+def test_local_acima_do_limite_e_recusado_sem_chamar_o_banco(monkeypatch, funcao):
+    pedidos = cliente_falso(monkeypatch, lambda _: httpx.Response(200, json={}))
+    with pytest.raises(ErroFerramentaBot, match="no máximo 200"):
+        funcao("whatsapp:+5511900000301", "Lâmpada queimada", local="a" * 201)
+    assert pedidos == []
+
+
+def test_complemento_com_local_acima_do_limite_e_recusado(monkeypatch):
+    pedidos = cliente_falso(monkeypatch, lambda _: httpx.Response(200, json={}))
+    with pytest.raises(ErroFerramentaBot, match="no máximo 200"):
+        atualizar_chamado("whatsapp:+5511900000301", uuid4(), local="a" * 201)
+    assert pedidos == []
+
+
+def test_local_vai_sem_espacos_sobrando():
+    assert bot_ferramentas.validar_local("  garagem,   vaga 12 ") == "garagem, vaga 12"
+    assert bot_ferramentas.validar_local("   ") is None
+    assert bot_ferramentas.validar_local("a" * 200) == "a" * 200

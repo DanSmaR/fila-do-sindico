@@ -560,6 +560,14 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
             return "Não registrado: o cadastro não está aprovado. Dê só a orientação de segurança."
         if ctx.deps.emergencia is not None or ctx.deps.abriu_chamado:
             return "Não registrado: já há um registro nesta resposta."
+        # Conferido agora, porque o registro só acontece depois do envio (SQUAD1-172).
+        try:
+            local = ferramentas.validar_local(local)
+        except ferramentas.ErroFerramentaBot as erro:
+            return (
+                f"Não registrado: {erro} Chame registrar_emergencia de novo com um local mais "
+                "curto."
+            )
         if not travas.limites.reservar_emergencia(ctx.deps.celular, ctx.deps.momento):
             # SQUAD1-148: uma emergência por número por hora (decisão da Riane, 08/12).
             return (
