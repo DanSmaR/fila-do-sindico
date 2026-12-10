@@ -560,18 +560,25 @@ _NUMERO_DE_CHAMADO = re.compile(
 
 
 def afirma_abertura_sem_abrir(
-    texto: str, numeros_conhecidos: set[int], *, abriu: bool = False
+    texto: str,
+    numeros_conhecidos: set[int],
+    *,
+    abriu: bool = False,
+    rascunho_pendente: bool = True,
 ) -> bool:
     """A resposta cita um chamado que a IA não viu ou, sem ter aberto, diz que abriu.
 
     Os números conhecidos são os do cadastro e os que as ferramentas devolveram nesta resposta;
     quem abriu de verdade tem o número entre eles.
+    A frase ("abri", "foi avisado") só conta com um rascunho esperando a confirmação. Sem
+    rascunho, "o síndico já foi avisado" pode falar de um chamado aberto antes (revisão da
+    PR #109, 10/12: um "obrigado" virava o aviso de falha). Número inventado conta sempre.
     """
     normalizado = normalizar_texto(texto)
     numeros = {int(n) for n in _NUMERO_DE_CHAMADO.findall(normalizado)}
     if numeros - numeros_conhecidos:
         return True
-    if abriu or numeros:
+    if abriu or numeros or not rascunho_pendente:
         return False
     return bool(_AFIRMA_ABERTURA.search(normalizado))
 
@@ -1011,7 +1018,10 @@ async def _responder(
                 # registra a emergência se a IA não registrou.
                 and "193" not in texto
                 and afirma_abertura_sem_abrir(
-                    texto, deps.numeros_conhecidos, abriu=deps.abriu_chamado
+                    texto,
+                    deps.numeros_conhecidos,
+                    abriu=deps.abriu_chamado,
+                    rascunho_pendente=conversa.proposta is not None,
                 )
             ):
                 # A IA disse que abriu um chamado (às vezes com número inventado) sem abrir

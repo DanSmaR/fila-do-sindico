@@ -20,7 +20,7 @@ Na nuvem, o Render grátis dorme depois de 15 minutos sem uso: quem demorar mais
 | Se a leitura falhar, a conversa começa do zero, como antes | A falha do banco não pode calar o bot |
 | Numa conversa retomada, as instruções avisam que o rascunho se perdeu | No teste com a Gemini, ela tentava confirmar um rascunho que não existia |
 | `confirmar_chamado` só aparece para a IA quando há um rascunho de uma resposta anterior | No teste com a Gemini, as tentativas de confirmar sem rascunho estouravam as 3 chamadas da resposta (SQUAD1-148). A trava do código continua lá |
-| Se a resposta diz que abriu um chamado e nenhum foi aberto (número que a IA não viu, ou "abri", "registrei", "chamado registrado" sem número), o texto vira uma confirmação fixa com o resumo do rascunho, ou o aviso de falha sem rascunho. A orientação de emergência (com o 193) nunca é trocada | No teste com a Gemini, depois do reinício, ela escreveu "O seu chamado é o número 15" sem abrir nada; o 15 nem existia. Escolha da Riane: travar no código nesta tarefa |
+| Se a resposta diz que abriu um chamado e nenhum foi aberto (número que a IA não viu, ou "abri", "registrei", "chamado registrado" sem número), o texto vira uma confirmação fixa com o resumo do rascunho, ou o aviso de falha sem rascunho. A orientação de emergência (com o 193) nunca é trocada. A frase sem número só conta com um rascunho esperando a confirmação; número inventado conta sempre | No teste com a Gemini, depois do reinício, ela escreveu "O seu chamado é o número 15" sem abrir nada; o 15 nem existia. Escolha da Riane: travar no código nesta tarefa. A parte do rascunho veio da revisão da PR #109 (10/12): sem ela, "obrigado" → "O síndico já foi avisado." virava o aviso de falha; escolha da Riane |
 
 ## Função no banco
 

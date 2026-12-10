@@ -1365,6 +1365,38 @@ def test_abertura_inventada_sem_rascunho_vira_aviso_de_falha(banco):
     assert resposta.texto == bot_agente.aviso_de_falha()
 
 
+def test_sem_rascunho_frase_de_abertura_passa():
+    """Revisão da PR #109 (10/12): sem rascunho, a frase pode falar de um chamado antigo."""
+    assert not bot_agente.afirma_abertura_sem_abrir(
+        "De nada! O síndico já foi avisado.", set(), rascunho_pendente=False
+    )
+    assert not bot_agente.afirma_abertura_sem_abrir(
+        "Seu chamado foi aberto ontem e está em andamento.", set(), rascunho_pendente=False
+    )
+    # Número inventado continua barrado, com ou sem rascunho.
+    assert bot_agente.afirma_abertura_sem_abrir(
+        "Pronto, abri o chamado 999.", set(), rascunho_pendente=False
+    )
+
+
+def test_obrigado_depois_de_abrir_nao_vira_aviso_de_falha(banco):
+    """Revisão da PR #109 (10/12): "Obrigado" → "O síndico já foi avisado." saía trocado."""
+    roteiro = Roteiro(
+        ([PROPOR], "Abro o chamado do vazamento na garagem?"),
+        ([CONFIRMAR], "Pronto, chamado 128 aberto: http://app.teste/minhas-ocorrencias"),
+        ([], "De nada! O síndico já foi avisado."),
+        ([], "Seu chamado foi aberto ontem e está em andamento."),
+    )
+    enviar(responder(roteiro, "água caindo do teto da garagem, perto da vaga 12"))
+    enviar(responder(roteiro, "pode", agora=1100.0))
+    assert responder(roteiro, "obrigado", agora=1200.0).texto == (
+        "De nada! O síndico já foi avisado."
+    )
+    assert responder(roteiro, "já resolveram?", agora=1300.0).texto == (
+        "Seu chamado foi aberto ontem e está em andamento."
+    )
+
+
 def test_abertura_de_verdade_passa(banco):
     roteiro = Roteiro(
         ([PROPOR], "Abro o chamado do vazamento na garagem?"),
