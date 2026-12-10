@@ -1,8 +1,7 @@
 """Título curto da ocorrência (SQUAD1-113, história S3.2).
 
-A IA escreve o título na mesma chamada do motivo (app/justificativa.py). Quando ela não escreve
-(as regras decidiram, a chamada falhou ou o título veio vazio), o título são as primeiras
-palavras do relato.
+A IA resume relatos longos ou com várias linhas na mesma chamada do motivo (app/justificativa.py).
+Relatos curtos de uma linha e a reserva para falhas da IA usam o próprio relato.
 
 O título vai no card, na janela e no alerta (S3.3), então os dois caminhos passam pela mesma
 limpeza: tira e-mails, telefones, CPF e números de apartamento ou unidade. Nomes de pessoas o
@@ -11,7 +10,7 @@ código não reconhece: só a instrução da IA cuida deles.
 
 import re
 
-from app.justificativa import LIMITE_TITULO
+from app.justificativa import LIMITE_TITULO, precisa_resumir_titulo
 
 TITULO_VAZIO = "Ocorrência sem título"
 
@@ -75,8 +74,7 @@ def titulo_pelas_primeiras_palavras(descricao: str) -> str:
 
 
 def titulo_final(titulo_da_ia: str | None, descricao: str) -> str:
-    """O título da IA, limpo e dentro do limite; sem ele, as primeiras palavras do relato."""
-    texto = limpar(titulo_da_ia or "")
-    if not texto:
-        return titulo_pelas_primeiras_palavras(descricao)
-    return _arrumar(texto)
+    """Usa o resumo da IA quando o relato precisa dele e há um título disponível."""
+    if precisa_resumir_titulo(descricao) and (texto := limpar(titulo_da_ia or "")):
+        return _arrumar(texto)
+    return titulo_pelas_primeiras_palavras(descricao)
