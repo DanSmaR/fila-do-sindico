@@ -41,10 +41,17 @@ os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 from google import genai  # noqa: E402
 from google.genai import types  # noqa: E402
 from pydantic_ai import Agent, RunContext  # noqa: E402
-from pydantic_ai.messages import ModelMessage, ModelRequest, UserPromptPart  # noqa: E402
+from pydantic_ai.messages import (  # noqa: E402
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    UserPromptPart,
+)
 from pydantic_ai.models import Model  # noqa: E402
 from pydantic_ai.models.google import GoogleModel, GoogleModelSettings  # noqa: E402
 from pydantic_ai.providers.google import GoogleProvider  # noqa: E402
+from pydantic_ai.tools import ToolDefinition  # noqa: E402
 from pydantic_ai.usage import UsageLimits  # noqa: E402
 
 from app import bot_ferramentas as ferramentas  # noqa: E402
@@ -432,6 +439,10 @@ class Conversa:
     perguntas_de_local: int = 0
     local_recusado: str | None = None
     ultima: float = 0.0
+    # SQUAD1-164: a conversa já foi procurada no banco (uma vez, quando não estava na memória).
+    relida: bool = False
+    # A conversa veio do banco e o rascunho que esperava o "pode" se perdeu.
+    retomada: bool = False
 
 
 @dataclass
@@ -442,6 +453,8 @@ class Deps:
     emergencia: Emergencia | None = None
     abriu_chamado: bool = False
     momento: float = 0.0
+    # Números de chamado que a IA viu nesta resposta (cadastro, consulta, abertura).
+    numeros_conhecidos: set[int] = field(default_factory=set)
     # O que a pessoa mandou nesta resposta (SQUAD1-170: a trava do bloco olha o que ela disse).
     mensagens: list[str] = field(default_factory=list)
 
@@ -489,6 +502,98 @@ def cortar_historico(mensagens: list[ModelMessage]) -> list[ModelMessage]:
     return []
 
 
+def historico_do_banco(mensagens: tuple[tuple[str, str], ...]) -> list[ModelMessage]:
+    """Monta o histórico a partir das mensagens gravadas (SQUAD1-164).
+
+    Mensagens seguidas da mesma direção viram uma só. O histórico começa numa mensagem da
+    pessoa e termina numa resposta do bot: o que a pessoa mandou e ficou sem resposta antes do
+    reinício fica de fora. Ferramentas e rascunho não voltam: o bot monta o rascunho de novo e
+    pede a confirmação (decisão da Riane, 09/12).
+    """
+    blocos: list[tuple[str, list[str]]] = []
+    for direcao, conteudo in mensagens:
+        if blocos and blocos[-1][0] == direcao:
+            blocos[-1][1].append(conteudo)
+        else:
+            blocos.append((direcao, [conteudo]))
+    while blocos and blocos[0][0] != "entrada":
+        blocos.pop(0)
+    while blocos and blocos[-1][0] != "saida":
+        blocos.pop()
+    historico: list[ModelMessage] = []
+    for direcao, textos in blocos:
+        texto = "\n".join(textos)
+        if direcao == "entrada":
+            historico.append(ModelRequest(parts=[UserPromptPart(texto)]))
+        else:
+            historico.append(ModelResponse(parts=[TextPart(texto)]))
+    return historico
+
+
+async def _reler_conversa(celular: str, conversa: Conversa) -> None:
+    """Conversa que não está na memória (o serviço reiniciou): relê a do banco."""
+    conversa.relida = True
+    try:
+        recente = await asyncio.to_thread(ferramentas.ler_conversa_recente, celular)
+    except Exception as erro:
+        # Sem a leitura, a conversa só começa do zero, como antes.
+        logger.warning("WhatsApp: conversa não relida do banco (%s)", type(erro).__name__)
+        return
+    conversa.conversa_id = recente.conversa_id
+    conversa.historico = historico_do_banco(recente.mensagens)
+    conversa.retomada = bool(conversa.historico)
+    if conversa.historico:
+        logger.info("WhatsApp: conversa relida do banco (%d mensagens)", len(recente.mensagens))
+
+
+# "Abri", "registrei", "já avisei o síndico", "chamado registrado": a IA diz que o chamado
+# existe. "Será aberto" e "quer que eu avise" não contam. Texto sem acento e em minúsculas.
+_AFIRMA_ABERTURA = re.compile(
+    r"\b(?:abri|registrei|criei|avisei|"
+    r"(?:foi|esta|ficou|chamado) (?:abert|registrad|criad|avisad)[oa])\b"
+)
+# "chamado 15", "chamado número 15", "chamado nº 15", "seu chamado é o número 15". Só depois
+# de "chamado": "apartamento número 101" e "no 3º andar" não contam.
+_NUMERO_DE_CHAMADO = re.compile(
+    r"\bchamado\s+(?:e\s+o\s+)?(?:(?:numero|n[\u00ba\u00b0])\.?\s*)?#?(\d{1,7})\b"
+)
+
+
+def afirma_abertura_sem_abrir(
+    texto: str,
+    numeros_conhecidos: set[int],
+    *,
+    abriu: bool = False,
+    rascunho_pendente: bool = True,
+) -> bool:
+    """A resposta cita um chamado que a IA não viu ou, sem ter aberto, diz que abriu.
+
+    Os números conhecidos são os do cadastro e os que as ferramentas devolveram nesta resposta;
+    quem abriu de verdade tem o número entre eles.
+    A frase ("abri", "foi avisado") só conta com um rascunho esperando a confirmação. Sem
+    rascunho, "o síndico já foi avisado" pode falar de um chamado aberto antes (revisão da
+    PR #109, 10/12: um "obrigado" virava o aviso de falha). Número inventado conta sempre.
+    """
+    normalizado = normalizar_texto(texto)
+    numeros = {int(n) for n in _NUMERO_DE_CHAMADO.findall(normalizado)}
+    if numeros - numeros_conhecidos:
+        return True
+    if abriu or numeros or not rascunho_pendente:
+        return False
+    return bool(_AFIRMA_ABERTURA.search(normalizado))
+
+
+def _confirmacao_do_rascunho(conversa: Conversa) -> str:
+    """Texto fixo no lugar de uma abertura que não aconteceu."""
+    proposta = conversa.proposta
+    if proposta is None:
+        return aviso_de_falha()
+    return (
+        f'Para confirmar: abro o chamado "{proposta.descricao}", em {proposta.local}? '
+        "Responda sim para eu abrir."
+    )
+
+
 def _uuid(valor: str | None) -> UUID | None:
     """Id que a IA passou para uma ferramenta. Inválido vira None: o banco decide o destino."""
     if not valor:
@@ -532,6 +637,19 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
     @agente.instructions
     def contexto(ctx: RunContext[Deps]) -> str:
         return contexto_do_cadastro(ctx.deps.identificacao)
+
+    @agente.instructions
+    def conversa_retomada(ctx: RunContext[Deps]) -> str:
+        conversa = ctx.deps.conversa
+        if not conversa.retomada or conversa.proposta is not None:
+            return ""
+        # SQUAD1-164: sem isto, a IA tenta confirmar um rascunho que não existe e gasta as
+        # chamadas da resposta (visto no teste com a Gemini, 09/12).
+        return (
+            "CONVERSA RETOMADA: houve uma pausa e o rascunho do chamado se perdeu. Se a pessoa "
+            "está concordando com um chamado, não chame confirmar_chamado: chame propor_chamado "
+            "com o que ela já disse e peça a confirmação mais uma vez, com um resumo curto."
+        )
 
     @agente.tool
     async def propor_chamado(
@@ -578,7 +696,18 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
         )
         return "Rascunho guardado. Agora peça a confirmação com um resumo curto."
 
-    @agente.tool
+    async def so_com_rascunho_ja_visto(
+        ctx: RunContext[Deps], definicao: ToolDefinition
+    ) -> ToolDefinition | None:
+        # SQUAD1-164: confirmar_chamado só aparece quando pode dar certo (há um rascunho de
+        # uma resposta anterior). Sem isso, numa conversa retomada a IA tentava confirmar um
+        # rascunho que não existia e estourava as 3 chamadas da resposta (teste de 09/12).
+        proposta = ctx.deps.conversa.proposta
+        if proposta is None or proposta.turno >= ctx.deps.conversa.turno:
+            return None
+        return definicao
+
+    @agente.tool(prepare=so_com_rascunho_ja_visto)
     async def confirmar_chamado(ctx: RunContext[Deps]) -> str:
         """Abre o chamado do rascunho, só depois que a pessoa concordou com o resumo."""
         conversa = ctx.deps.conversa
@@ -609,6 +738,7 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
         conversa.perguntas_de_local = 0
         conversa.local_recusado = None
         ctx.deps.abriu_chamado = True
+        ctx.deps.numeros_conhecidos.add(chamado.numero)
         logger.info("WhatsApp: chamado %s aberto pelo bot", chamado.numero)
         return f"Chamado aberto. Número {chamado.numero}. Link: {chamado.link}"
 
@@ -673,6 +803,7 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
             )
         except ferramentas.ErroFerramentaBot as erro:
             return f"Não atualizou: {erro}"
+        ctx.deps.numeros_conhecidos.add(chamado.numero)
         return f"Chamado {chamado.numero} atualizado."
 
     @agente.tool
@@ -684,6 +815,7 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
             )
         except ferramentas.ErroFerramentaBot as erro:
             return f"Não consultou: {erro}"
+        ctx.deps.numeros_conhecidos.update(c.numero for c in chamados)
         return json.dumps(
             [
                 {
@@ -823,6 +955,9 @@ async def _responder(
         return Resposta(_texto_fixo(mensagens, situacao))
 
     conversa = _conversa(celular, momento)
+    if situacao == APROVADO and not conversa.relida and conversa.turno == 0:
+        # Antes de gravar as mensagens novas, para elas não entrarem duas vezes no histórico.
+        await _reler_conversa(celular, conversa)
     for mensagem in mensagens:
         conversa.conversa_id = await _gravar_mensagem(
             celular, "entrada", mensagem, conversa.conversa_id
@@ -847,6 +982,7 @@ async def _responder(
         momento=momento,
         mensagens=list(mensagens),
     )
+    deps.numeros_conhecidos.update(ch.numero for ch in identificacao.chamados_abertos)
     texto: str | None = None
     if modelo is None and not settings.llm_api_key:
         logger.warning("WhatsApp: LLM_API_KEY vazia, o bot responde sem a IA")
@@ -875,6 +1011,28 @@ async def _responder(
                 raise RespostaIncompleta("ferramenta escrita como texto")
             texto = filtrar_resposta(resultado.output) or None
             conversa.historico = cortar_historico(resultado.all_messages())
+            if (
+                texto is not None
+                and deps.emergencia is None
+                # A orientação de emergência (com o 193) nunca é trocada: a regra 16 abaixo
+                # registra a emergência se a IA não registrou.
+                and "193" not in texto
+                and afirma_abertura_sem_abrir(
+                    texto,
+                    deps.numeros_conhecidos,
+                    abriu=deps.abriu_chamado,
+                    rascunho_pendente=conversa.proposta is not None,
+                )
+            ):
+                # A IA disse que abriu um chamado (às vezes com número inventado) sem abrir
+                # nada (visto no teste com a Gemini, 09/12). Vai um texto fixo e verdadeiro,
+                # que também fica no histórico no lugar do falso.
+                logger.warning("WhatsApp: a IA disse que abriu um chamado sem abrir")
+                # A descrição e o local vêm do que a pessoa escreveu: passam pelo mesmo
+                # filtro (links de fora, prioridade e prazo).
+                texto = filtrar_resposta(_confirmacao_do_rascunho(conversa)) or aviso_de_falha()
+                if conversa.historico and isinstance(conversa.historico[-1], ModelResponse):
+                    conversa.historico[-1] = ModelResponse(parts=[TextPart(texto)])
             if texto is not None and deps.emergencia is None and "193" in texto:
                 # Regra 16 garantida no código: a IA às vezes orienta e não chama
                 # registrar_emergencia (visto no teste com a Gemini, 08/12). Só quando a
