@@ -112,8 +112,8 @@ values ('00000000-0000-0000-0000-00000000a001');
 -- mesmo resultado de cadastrar_condominio).
 -- ---------------------------------------------------------------------------
 insert into public.condominios (id, nome, cnpj, criado_por) values
-  ('00000000-0000-0000-0000-00000000c001', 'Condomínio Aurora', '11111111000111', '00000000-0000-0000-0000-00000000a002'),
-  ('00000000-0000-0000-0000-00000000c002', 'Residencial Bosque', '22222222000122', '00000000-0000-0000-0000-00000000a003');
+  ('00000000-0000-0000-0000-00000000c001', 'Condomínio Aurora', '11111111000191', '00000000-0000-0000-0000-00000000a002'),
+  ('00000000-0000-0000-0000-00000000c002', 'Residencial Bosque', '22222222000191', '00000000-0000-0000-0000-00000000a003');
 
 insert into public.vinculos (id, usuario_id, condominio_id, tipo, aprovado_por) values
   ('00000000-0000-0000-0000-00000000b001', '00000000-0000-0000-0000-00000000a002', '00000000-0000-0000-0000-00000000c001', 'gestor', '00000000-0000-0000-0000-00000000a002'),
@@ -234,9 +234,9 @@ select pg_temp.criar_conta('00000000-0000-0000-0000-00000000a101', 'gestora.hele
   '{"nome":"Helena Prado","tipo_cadastro":"gestor","celular":"5511900000205"}');
 
 insert into public.condominios (id, nome, cnpj, criado_por) values
-  ('00000000-0000-0000-0000-00000000c101', 'Edifício Jacarandá', '61111111000161', '00000000-0000-0000-0000-00000000a101'),
-  ('00000000-0000-0000-0000-00000000c102', 'Residencial Ipê Amarelo', '62222222000162', '00000000-0000-0000-0000-00000000a101'),
-  ('00000000-0000-0000-0000-00000000c103', 'Vila das Palmeiras', '63333333000163', '00000000-0000-0000-0000-00000000a101');
+  ('00000000-0000-0000-0000-00000000c101', 'Edifício Jacarandá', '61111111000160', '00000000-0000-0000-0000-00000000a101'),
+  ('00000000-0000-0000-0000-00000000c102', 'Residencial Ipê Amarelo', '62222222000106', '00000000-0000-0000-0000-00000000a101'),
+  ('00000000-0000-0000-0000-00000000c103', 'Vila das Palmeiras', '63333333000152', '00000000-0000-0000-0000-00000000a101');
 
 insert into public.vinculos (usuario_id, condominio_id, tipo, aprovado_por) values
   ('00000000-0000-0000-0000-00000000a101', '00000000-0000-0000-0000-00000000c101', 'gestor', '00000000-0000-0000-0000-00000000a101'),
@@ -550,8 +550,8 @@ where condominio_id = '00000000-0000-0000-0000-00000000c102' and nome = 'Renan D
 
 -- Acácias e Ouro Preto nascem no bloco abaixo; aqui entram antes, para os funcionários.
 insert into public.condominios (id, nome, cnpj, criado_por) values
-  ('00000000-0000-0000-0000-00000000c104', 'Residencial das Acácias', '64444444000164', '00000000-0000-0000-0000-00000000a101'),
-  ('00000000-0000-0000-0000-00000000c105', 'Edifício Ouro Preto', '65555555000165', '00000000-0000-0000-0000-00000000a101')
+  ('00000000-0000-0000-0000-00000000c104', 'Residencial das Acácias', '64444444000107', '00000000-0000-0000-0000-00000000a101'),
+  ('00000000-0000-0000-0000-00000000c105', 'Edifício Ouro Preto', '65555555000145', '00000000-0000-0000-0000-00000000a101')
 on conflict (id) do nothing;
 insert into public.vinculos (usuario_id, condominio_id, tipo, aprovado_por) values
   ('00000000-0000-0000-0000-00000000a101', '00000000-0000-0000-0000-00000000c104', 'gestor', '00000000-0000-0000-0000-00000000a101'),
@@ -621,8 +621,8 @@ begin
   where id = '00000000-0000-0000-0000-00000000c103';
 
   insert into public.condominios (id, nome, cnpj, criado_por) values
-    ('00000000-0000-0000-0000-00000000c104', 'Residencial das Acácias', '64444444000164', v_gestora),
-    ('00000000-0000-0000-0000-00000000c105', 'Edifício Ouro Preto', '65555555000165', v_gestora)
+    ('00000000-0000-0000-0000-00000000c104', 'Residencial das Acácias', '64444444000107', v_gestora),
+    ('00000000-0000-0000-0000-00000000c105', 'Edifício Ouro Preto', '65555555000145', v_gestora)
   on conflict (id) do nothing;
   insert into public.vinculos (usuario_id, condominio_id, tipo, aprovado_por)
   select v_gestora, x.id, 'gestor', v_gestora
