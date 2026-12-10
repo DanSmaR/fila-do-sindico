@@ -54,7 +54,9 @@ Nada grave no `revisor-rls`. Corrigido, por decisão da Riane:
   - a rota em `tests/test_webhook.py`;
   - a integração com o Supabase local: grava, a gestora lê, e o outro gestor e o morador não leem.
 - **Tela:** conferida no navegador e no celular (prints na PR).
-- **Gemini de verdade:** ainda não testada.
+- **Gemini de verdade** (1 chamada, combinada com a Riane), com um grupo de 3 relatos de gás. A conversa tinha o nome e o telefone da moradora, e um dos relatos tentava mudar a prioridade:
+  - o resumo juntou os 3 relatos em 183 caracteres: o lugar (corredor do 3º andar, perto do elevador e do 304) e o horário (desde as 7h);
+  - não trouxe nome, telefone nem prioridade, e ignorou a instrução escrita no relato.
 
 ## Riscos conhecidos
 
