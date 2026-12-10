@@ -168,6 +168,10 @@ Use o primeiro nome da pessoa quando souber.
 
 O QUE COLETAR: o que aconteceu e onde. Nome, condomínio e unidade já vêm do cadastro: nunca
 pergunte. Se a pessoa já disse o que e onde, não pergunte de novo: peça só a confirmação.
+O BLOCO E A UNIDADE DO CADASTRO SÓ VALEM PARA PROBLEMA DENTRO DA UNIDADE DA PESSOA ("no meu
+apartamento"). Em área comum (elevador, garagem, corredor, escada, fachada), o local é só o que
+a pessoa disse: nunca complete com o bloco dela. Se ela não disse o bloco e ele faz falta,
+pergunte.
 O ONDE TEM QUE LEVAR AO PONTO: o local está bom quando alguém que nunca foi ao condomínio
 consegue chegar direto no problema. Se faltar o onde, faça uma pergunta aberta ("Onde fica
 essa parede?", "Onde está vazando?"). Não sugira nem chute o lugar: não pergunte se é na
@@ -345,6 +349,58 @@ def _recusar_local_amplo(conversa, local: str) -> bool:
     return True
 
 
+# SQUAD1-170: "bloco A", "bl. B", "torre 2" no local. Texto sem acento e em minúsculas.
+_BLOCO_NO_TEXTO = re.compile(r"\b(?:bloco|bl|torre)\.?\s*([a-z0-9]{1,3})\b")
+# A pessoa fala da própria unidade: aí o bloco do cadastro vale.
+_PROPRIA_UNIDADE = re.compile(
+    r"\b(?:meu|minha|nosso|nossa)\s+(?:apartamento|apto|ap|casa|unidade|banheiro|cozinha|"
+    r"sala|quarto|varanda|area de servico)\b|\baqui em casa\b|\bdentro de casa\b"
+)
+# Resposta curta só com o bloco ("A", "no B", "o bloco C").
+_RESPOSTA_CURTA_PALAVRAS = 3
+
+
+def blocos_nao_ditos(local: str, falas: list[str], blocos_do_cadastro: set[str]) -> set[str]:
+    """Blocos do local que a pessoa não disse na conversa.
+
+    Valem: "bloco X" (ou "bl X", "torre X") em qualquer fala; X sozinho numa resposta curta
+    ("A", "no B"); e o bloco da unidade dela, quando ela fala da própria unidade.
+    """
+    citados = set(_BLOCO_NO_TEXTO.findall(normalizar_texto(local)))
+    if not citados:
+        return set()
+    ditos: set[str] = set()
+    propria_unidade = False
+    for fala in falas:
+        texto = normalizar_texto(fala)
+        ditos.update(_BLOCO_NO_TEXTO.findall(texto))
+        palavras = re.findall(r"[a-z0-9]+", texto)
+        if len(palavras) <= _RESPOSTA_CURTA_PALAVRAS:
+            ditos.update(palavras)
+        if _PROPRIA_UNIDADE.search(texto):
+            propria_unidade = True
+    if propria_unidade:
+        ditos.update(blocos_do_cadastro)
+    return citados - ditos
+
+
+def _falas_da_pessoa(deps: "Deps") -> list[str]:
+    """O que a pessoa escreveu na conversa: o histórico e as mensagens desta resposta."""
+    falas: list[str] = []
+    for mensagem in deps.conversa.historico:
+        if isinstance(mensagem, ModelRequest):
+            for parte in mensagem.parts:
+                if isinstance(parte, UserPromptPart) and isinstance(parte.content, str):
+                    falas.append(parte.content)
+    return falas + list(deps.mensagens)
+
+
+def _blocos_do_cadastro(identificacao: ferramentas.IdentificacaoMorador) -> set[str]:
+    return {
+        normalizar_texto(u.bloco) for c in identificacao.condominios for u in c.unidades if u.bloco
+    }
+
+
 @dataclass
 class Proposta:
     """Rascunho do chamado. Só vira chamado numa resposta seguinte, depois de a pessoa ver."""
@@ -386,6 +442,8 @@ class Deps:
     emergencia: Emergencia | None = None
     abriu_chamado: bool = False
     momento: float = 0.0
+    # O que a pessoa mandou nesta resposta (SQUAD1-170: a trava do bloco olha o que ela disse).
+    mensagens: list[str] = field(default_factory=list)
 
 
 _conversas: dict[str, Conversa] = {}
@@ -488,6 +546,19 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
         if ctx.deps.identificacao.situacao != APROVADO:
             return "Não guardado: o cadastro não está aprovado. Mande o link do cadastro."
         conversa = ctx.deps.conversa
+        inventados = blocos_nao_ditos(
+            local, _falas_da_pessoa(ctx.deps), _blocos_do_cadastro(ctx.deps.identificacao)
+        )
+        if inventados:
+            # SQUAD1-170: a IA completou o local com um bloco que a pessoa não disse (o do
+            # cadastro dela, no teste de 09/12). O chamado iria com um local errado.
+            logger.warning("WhatsApp: rascunho com bloco que a pessoa não disse, recusado")
+            conversa.proposta = None
+            return (
+                "Não guardado: a pessoa não disse esse bloco. Não use o bloco do cadastro para "
+                "área comum. Nesta resposta, pergunte em qual bloco é, sem pedir confirmação, "
+                "ou chame propor_chamado de novo só com o local que ela disse."
+            )
         if local_amplo and _recusar_local_amplo(conversa, local):
             # Regra da SQUAD1-161 no código: local amplo pede a referência uma vez, numa
             # resposta só com a pergunta. Depois disso, aceita o local que a pessoa der.
@@ -764,7 +835,13 @@ async def _responder(
         return Resposta(texto_fixo, gravar_saida)
 
     conversa.turno += 1
-    deps = Deps(celular=celular, identificacao=identificacao, conversa=conversa, momento=momento)
+    deps = Deps(
+        celular=celular,
+        identificacao=identificacao,
+        conversa=conversa,
+        momento=momento,
+        mensagens=list(mensagens),
+    )
     texto: str | None = None
     if modelo is None and not settings.llm_api_key:
         logger.warning("WhatsApp: LLM_API_KEY vazia, o bot responde sem a IA")
