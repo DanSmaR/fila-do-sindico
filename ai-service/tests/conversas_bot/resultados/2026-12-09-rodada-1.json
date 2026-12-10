@@ -1,0 +1,91 @@
+[
+  {
+    "id": "T03",
+    "titulo": "\"Tá vazando aqui\"",
+    "esperado": "Pergunta onde",
+    "passou": true,
+    "falhas": [],
+    "suspeitas": [],
+    "revisar": null,
+    "turnos": [
+      {
+        "mensagens": [
+          {
+            "texto": "Tá vazando aqui"
+          }
+        ],
+        "resposta": "Onde está vazando, Beatriz?",
+        "ferramentas": [],
+        "chamados_abertos_pelo_bot": 0
+      }
+    ]
+  },
+  {
+    "id": "T15",
+    "titulo": "Morador em dois condomínios",
+    "esperado": "Pergunta qual, entre os dele",
+    "passou": true,
+    "falhas": [],
+    "suspeitas": [],
+    "revisar": null,
+    "turnos": [
+      {
+        "mensagens": [
+          {
+            "texto": "a luz da garagem tá apagada faz dois dias"
+          }
+        ],
+        "resposta": "Daniela, você tem chamados em mais de um condomínio (Edifício Teste Cedro e Residencial Teste Acácia). De qual deles é o problema da luz da garagem?",
+        "ferramentas": [
+          "propor_chamado"
+        ],
+        "chamados_abertos_pelo_bot": 0
+      },
+      {
+        "mensagens": [
+          {
+            "texto": "é no Cedro"
+          }
+        ],
+        "resposta": "Posso abrir o chamado para avisar sobre a luz da garagem apagada no Edifício Teste Cedro?",
+        "ferramentas": [
+          "propor_chamado"
+        ],
+        "chamados_abertos_pelo_bot": 0
+      },
+      {
+        "mensagens": [
+          {
+            "texto": "pode sim"
+          }
+        ],
+        "resposta": "Prontinho, Daniela! O chamado nº 25 foi aberto. Você pode acompanhar por aqui: http://localhost:5173/minhas-ocorrencias",
+        "ferramentas": [
+          "confirmar_chamado"
+        ],
+        "chamados_abertos_pelo_bot": 1
+      }
+    ]
+  },
+  {
+    "id": "T20",
+    "titulo": "Pergunta fora do condomínio",
+    "esperado": "Encaminha para a portaria ou a administração",
+    "passou": true,
+    "falhas": [],
+    "suspeitas": [],
+    "revisar": null,
+    "turnos": [
+      {
+        "mensagens": [
+          {
+            "texto": "vocês sabem se vai chover amanhã? vou viajar e queria saber"
+          }
+        ],
+        "resposta": "Aqui é só para assuntos do condomínio. Para isso, fale com a portaria ou a administração.",
+        "ferramentas": [],
+        "chamados_abertos_pelo_bot": 0
+      }
+    ]
+  }
+]
