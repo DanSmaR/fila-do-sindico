@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     whatsapp_bot_enviar: bool = False
     # Agente do bot (SQUAD1-141): o modelo da Gemini que conversa com o morador e o tempo limite
     # de uma resposta inteira, contando as ferramentas. Passou disso, o bot manda o aviso de falha.
+    # Resumo da ocorrência (SQUAD1-169): chamada separada da do título.
+    llm_modelo_resumo: str = "gemini-3.5-flash-lite"
+    llm_timeout_resumo_segundos: float = 20.0
     llm_modelo_bot: str = "gemini-3.5-flash-lite"
     llm_timeout_bot_segundos: float = 30.0
     # Travas do bot (SQUAD1-148). Botão de desligar: falso, o bot não chama a Gemini nem o banco

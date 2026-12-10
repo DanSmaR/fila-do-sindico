@@ -154,3 +154,40 @@ def test_isolamento_de_ocorrencias_por_morador_e_condominio(api):
         item["condominio_id"] != condominio
         for item in rpc(api, "listar_ocorrencias_gestor", bosque)
     )
+
+
+def test_resumo_so_o_gestor_do_condominio_le(api, monkeypatch):
+    """S4.3 (SQUAD1-169): o ai-service grava pela chave de serviço; só o gestor lê."""
+    from uuid import UUID
+
+    from app import resumo
+
+    monkeypatch.setattr(settings, "supabase_url", URL)
+    monkeypatch.setattr(settings, "supabase_secret_key", os.environ["CI_SUPABASE_SERVICE_ROLE_KEY"])
+    monkeypatch.setattr(settings, "llm_api_key", "chave-de-teste")
+    monkeypatch.setattr(resumo, "_gerar", lambda entrada: "Lâmpada queimada na escada do bloco A.")
+    resumo.esquecer()
+
+    _, morador = sessao(api, "morador.ana@teste.local")
+    _, aurora = sessao(api, "gestor.aurora@teste.local")
+    _, bosque = sessao(api, "gestor.bosque@teste.local")
+    ocorrencia_id = rpc(
+        api, "registrar_ocorrencia", morador, p_descricao="Lâmpada queimada na escada"
+    )
+    assert resumo.gerar_e_gravar(UUID(ocorrencia_id))
+
+    def ler(usuario):
+        return (
+            api.get(
+                "/rest/v1/resumos_ocorrencia",
+                headers=usuario,
+                params={"select": "texto", "ocorrencia_id": f"eq.{ocorrencia_id}"},
+            )
+            .raise_for_status()
+            .json()
+        )
+
+    assert ler(aurora) == [{"texto": "Lâmpada queimada na escada do bloco A."}]
+    assert ler(bosque) == []
+    assert ler(morador) == []
+    resumo.esquecer()

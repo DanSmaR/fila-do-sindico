@@ -17,7 +17,7 @@ uv add <pacote>          # nunca pip install
 - `app/alerta.py` — `POST /alerta`: alerta de urgente pelo WhatsApp, via Evolution API (SQUAD1-115); simulado fora da prod (`ALERTA_ENVIAR`), uma mensagem a cada 3 s e até 50 por dia
 - `app/aviso_morador.py` — `POST /aviso-morador`: aviso no WhatsApp ao morador quando o chamado é encaminhado ou concluído (SQUAD1-130), reaproveitando o envio, o intervalo de 3 s e a cota diária de `app/alerta.py`
 - `app/main.py` — rotas (`GET /health`; `POST /classificar`, com o mesmo `X-Webhook-Secret` do webhook)
-- `app/webhook.py` — `POST /webhook`: aviso do gatilho do banco (segredo, 202, classificação e embedding em segundo plano); `POST /embedding`: aviso da conclusão (SQUAD1-116)
+- `app/webhook.py` — `POST /webhook`: aviso do gatilho do banco (segredo, 202, classificação e embedding em segundo plano); `POST /embedding`: aviso da conclusão (SQUAD1-116); `POST /resumo`: refazer o resumo (SQUAD1-169)
 - `app/whatsapp.py` — `POST /whatsapp`: recebe mensagens do WhatsApp pela Evolution API (valida `X-Webhook-Secret`, ignora próprio chip e grupos, trata `@s.whatsapp.net`/`@lid` com 9º dígito e registra em log; SQUAD1-102)
 - `app/ritmo.py` — ritmo do bot no WhatsApp (SQUAD1-143): ignora mensagem repetida ou antiga, espera a pessoa terminar, responde uma vez e divide com o alerta os 3 s entre envios; simulado fora da prod (`WHATSAPP_BOT_ENVIAR`)
 - `app/pendentes.py` — `POST /classificar-pendentes`: rede de segurança do webhook (até 20 ocorrências sem prioridade e até 20 sem embedding por chamada, em segundo plano)
@@ -30,6 +30,7 @@ uv add <pacote>          # nunca pip install
 - `app/contrato.py` — urgências e categorias com as descrições (fonte única do contrato)
 - `app/classifier.py` — orquestração: trava → Decision 1 → regras de reserva → justificativa
 - `app/decisao.py` — System 1: Gemini Decision 1 (Decisions API, `v1beta`)
+- `app/resumo.py` — resumo da ocorrência (S4.3, SQUAD1-169): chamada à Gemini separada da do título, depois da classificação e no `POST /resumo` (gatilhos do banco); até 500 caracteres, sem nome, telefone, origem nem prioridade; 10 por hora por ocorrência
 - `app/embedding.py` — embedding da ocorrência para os casos parecidos (`gemini-embedding-001`, 768 dimensões), ao registrar e ao concluir (SQUAD1-116)
 - `app/justificativa.py` — System 2: frase da justificativa e título curto, numa chamada só (Pydantic AI + Gemini 3.5 Flash Lite)
 - `app/sugestao.py` — sugestão de funcionário com motivo, depois da classificação: função que serve para a categoria (Gemini pelo sentido, regra por palavra como reserva) e menos tarefas abertas (SQUAD1-119)
