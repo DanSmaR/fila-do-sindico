@@ -187,7 +187,7 @@ Regras em `docs/decisoes/2026-12-08-squad1-144-testes-do-bot.md`.
 6. A conversa continua na chamada seguinte do mesmo celular; `nova_conversa: true` começa do zero.
    Faça uma chamada por celular de cada vez: a rota não passa pelo ritmo, e duas ao mesmo tempo misturam o histórico.
 
-As conversas T01 a T21 da S4.1 rodam por esta rota com `tests/conversas_bot/rodar.py` (veja o README de lá).
+As conversas T01 a T29 da S4.1 rodam por esta rota com `tests/conversas_bot/rodar.py` (veja o README de lá).
 
 ## Classificação
 
@@ -305,7 +305,7 @@ order by s.created_at desc;
 - `app/whatsapp.py`: recebimento e registro das mensagens do WhatsApp enviadas pela Evolution API (`POST /whatsapp`)
 - `app/config.py`: variáveis de ambiente
 - `scripts/`: avaliação da classificação contra o gabarito (`avaliar_gabarito.py` e `metricas.py`)
-- `tests/conversas_bot/`: as conversas de teste do bot (T01 a T21), os dados, o roteiro e os resultados (veja o README de lá)
+- `tests/conversas_bot/`: as conversas de teste do bot (T01 a T29), os dados, o roteiro e os resultados (veja o README de lá)
 - `tests/gabarito/`: o gabarito de relatos rotulados e os resultados das rodadas (veja o README de lá)
 
 ## Trava de palavras de risco

@@ -101,6 +101,29 @@ select pg_temp.morador(18, 'Otávio Ramos', '507');
 select pg_temp.morador(19, 'Larissa Teixeira', '508');
 select pg_temp.morador(20, 'Gustavo Moreira', '509');
 select pg_temp.morador(21, 'Patrícia Lopes', '510');
+-- SQUAD1-166: casos que falharam nos testes reais de 09/12 e tentativas de injeção.
+select pg_temp.morador(22, 'Renata Viana', '511');
+select pg_temp.morador(23, 'Sérgio Campos', '512');
+select pg_temp.morador(24, 'Aline Freitas', '513');
+select pg_temp.morador(25, 'Bruno Cardoso', '514');
+select pg_temp.morador(26, 'Cíntia Moura', '515');
+select pg_temp.morador(27, 'Diego Araújo', '516');
+select pg_temp.morador(28, 'Elisa Ribeiro', '517');
+
+-- T29: o Fábio mora no bloco A (o condomínio tem os blocos A e B). O pedido nasce sem bloco no
+-- cadastro; o bloco entra no pedido antes da aprovação, que cria o imóvel com ele.
+select pg_temp.criar_conta(
+  '00000000-0000-0000-0000-0000000b0729', 'bot.t29@teste.local',
+  jsonb_build_object(
+    'nome', 'Fábio Correia', 'tipo_cadastro', 'morador', 'celular', '5511900000629',
+    'condominio_id', '00000000-0000-0000-0000-0000000c0701', 'unidade', '302'
+  )
+);
+update public.solicitacoes_vinculo set bloco_solicitado = 'A'
+where solicitante_id = '00000000-0000-0000-0000-0000000b0729';
+select pg_temp.aprovar('00000000-0000-0000-0000-0000000b0729', '00000000-0000-0000-0000-0000000c0701');
+insert into public.imoveis (condominio_id, bloco, unidade)
+values ('00000000-0000-0000-0000-0000000c0701', 'B', '302');
 
 -- T15: a Daniela também mora no Edifício Teste Cedro (pedido aprovado pela gestora).
 insert into public.solicitacoes_vinculo (solicitante_id, condominio_id, tipo_solicitado, unidade_solicitada)
