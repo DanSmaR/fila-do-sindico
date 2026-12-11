@@ -1197,6 +1197,27 @@ def test_trava_sem_cadastro_acima_do_limite_orientacao_uma_vez_por_hora(banco):
     assert sum(1 for r in respostas if r is not None) == 1
 
 
+# --- Tempo da IA no log (SQUAD1-163) ------------------------------------------------------
+
+
+def test_log_traz_o_tempo_da_ia_e_as_chamadas_sem_o_texto_nem_o_numero(banco, caplog):
+    roteiro = Roteiro(([PROPOR], "Quer que eu avise o síndico do vazamento na garagem?"))
+    with caplog.at_level("INFO", logger="app.bot_agente"):
+        responder(roteiro, "água caindo do teto da garagem, perto da vaga 12")
+    linhas = [r.getMessage() for r in caplog.records if "IA respondeu em" in r.getMessage()]
+    assert len(linhas) == 1
+    assert linhas[0].endswith("s, 2 chamada(s)")
+    assert "garagem" not in caplog.text
+    assert "99998888" not in caplog.text
+
+
+def test_log_do_tempo_da_ia_tambem_sai_na_falha(banco, caplog):
+    with caplog.at_level("INFO", logger="app.bot_agente"):
+        responder_com_falha("tem um vazamento")
+    assert "chamada(s)" in caplog.text
+    assert "? (falhou)" in caplog.text
+
+
 # --- Conversa relida do banco depois de um reinício (SQUAD1-164) --------------------------
 
 CONVERSA_GRAVADA = uuid4()
