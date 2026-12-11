@@ -1197,6 +1197,120 @@ def test_trava_sem_cadastro_acima_do_limite_orientacao_uma_vez_por_hora(banco):
     assert sum(1 for r in respostas if r is not None) == 1
 
 
+# --- Fotos no chamado (SQUAD1-162) --------------------------------------------
+
+
+@pytest.fixture
+def fotos_falsas(monkeypatch):
+    from app import fotos
+
+    fotos.esquecer()
+    anexadas: list[tuple[str, UUID, list]] = []
+
+    def anexar(celular, ocorrencia_id, lista):
+        anexadas.append((celular, ocorrencia_id, [f.message_id for f in lista]))
+        return len(lista)
+
+    monkeypatch.setattr(fotos, "anexar", anexar)
+    yield fotos, anexadas
+    fotos.esquecer()
+
+
+def test_fotos_do_assunto_vao_para_o_chamado_depois_do_envio(banco, fotos_falsas):
+    fotos, anexadas = fotos_falsas
+    roteiro = Roteiro(
+        ([PROPOR], "Posso abrir o chamado do vazamento? Se quiser, mande fotos antes."),
+        ([], "Recebi a foto. Posso abrir?"),
+        ([CONFIRMAR], "Pronto, chamado 128 aberto: http://app.teste/minhas-ocorrencias"),
+    )
+    fotos.guardar(CELULAR, fotos.FotoRecebida("F1"), 1000.0)
+    enviar(responder(roteiro, "[imagem com legenda] vazamento na garagem, vaga 12"))
+    assert "FOTOS: 1 foto(s) guardada(s)" in roteiro.instrucoes[0]
+
+    fotos.guardar(CELULAR, fotos.FotoRecebida("F2"), 1000.0)
+    enviar(responder(roteiro, "[imagem sem legenda]"))
+    assert "FOTOS: 2 foto(s) guardada(s)" in roteiro.instrucoes[1]
+
+    resposta = responder(roteiro, "pode")
+    assert anexadas == []  # só depois de a resposta sair
+    assert any("2 foto(s) que a pessoa mandou vão junto" in r for r in roteiro.retornos)
+    enviar(resposta)
+    assert anexadas == [(CELULAR, OCORRENCIA, ["F1", "F2"])]
+
+
+def test_passou_de_3_fotos_so_as_3_primeiras_vao(banco, fotos_falsas):
+    fotos, anexadas = fotos_falsas
+    roteiro = Roteiro(([PROPOR], "Posso abrir?"), ([CONFIRMAR], "Aberto, 128."))
+    for n in range(5):
+        fotos.guardar(CELULAR, fotos.FotoRecebida(f"F{n}"), 1000.0)
+    enviar(responder(roteiro, "vazamento na garagem, vaga 12"))
+    assert "só as 3 primeiras vão junto" in roteiro.instrucoes[0]
+    enviar(responder(roteiro, "pode"))
+    assert anexadas == [(CELULAR, OCORRENCIA, ["F0", "F1", "F2"])]
+
+
+def test_foto_depois_de_aberto_nao_entra(banco, fotos_falsas):
+    fotos, anexadas = fotos_falsas
+    roteiro = Roteiro(
+        ([PROPOR], "Posso abrir?"),
+        ([CONFIRMAR], "Aberto, 128."),
+        ([], "Por aqui não dá para anexar foto a um chamado já aberto."),
+    )
+    enviar(responder(roteiro, "vazamento na garagem, vaga 12"))
+    enviar(responder(roteiro, "pode"))
+    fotos.guardar(CELULAR, fotos.FotoRecebida("DEPOIS"), 1000.0)
+    # Um minuto depois: fora do teto de chamadas da Gemini por minuto (SQUAD1-148).
+    enviar(responder(roteiro, "[imagem sem legenda]", agora=1061.0))
+    assert "NÃO foi guardada" in roteiro.instrucoes[2]
+    assert anexadas == []
+    assert bot_agente._conversas[CELULAR].fotos == []
+
+
+def test_desistir_descarta_as_fotos(banco, fotos_falsas):
+    fotos, anexadas = fotos_falsas
+    roteiro = Roteiro(
+        ([PROPOR], "Posso abrir?"),
+        ([("descartar_proposta", {})], "Tudo bem, não abri nada."),
+    )
+    fotos.guardar(CELULAR, fotos.FotoRecebida("F1"), 1000.0)
+    enviar(responder(roteiro, "vazamento na garagem, vaga 12"))
+    enviar(responder(roteiro, "deixa pra lá"))
+    assert bot_agente._conversas[CELULAR].fotos == []
+    assert anexadas == []
+
+
+def test_novo_assunto_depois_de_aberto_volta_a_aceitar_foto(banco, fotos_falsas):
+    fotos, anexadas = fotos_falsas
+    roteiro = Roteiro(
+        ([PROPOR], "Posso abrir?"),
+        ([CONFIRMAR], "Aberto, 128."),
+        ([PROPOR], "Posso abrir este também?"),
+    )
+    enviar(responder(roteiro, "vazamento na garagem, vaga 12"))
+    enviar(responder(roteiro, "pode"))
+    enviar(responder(roteiro, "outra coisa: lâmpada do hall queimada", agora=1061.0))
+    fotos.guardar(CELULAR, fotos.FotoRecebida("NOVA"), 1000.0)
+    assert "guardada" in bot_agente.receber_fotos(
+        bot_agente._conversas[CELULAR], fotos.retirar(CELULAR)
+    )
+
+
+def test_cadastro_pendente_nao_guarda_foto(fotos_falsas, banco):
+    fotos, anexadas = fotos_falsas
+    banco.situacao = "pendente"
+    fotos.guardar(CELULAR, fotos.FotoRecebida("F1"), 1000.0)
+    enviar(responder_sem_ia("[imagem sem legenda]"))
+    assert anexadas == []
+    assert bot_agente._conversas.get(CELULAR) is None or bot_agente._conversas[CELULAR].fotos == []
+
+
+def test_instrucoes_pedem_foto_junto_com_a_confirmacao():
+    texto = bot_agente.instrucoes()
+    assert "se quiser, a pessoa pode mandar fotos antes de responder" in texto
+    assert "Em emergência, nunca peça foto" in texto
+    assert "vai junto no chamado" in texto
+
+
 # --- Aviso de chamado não aberto (SQUAD1-167) ---------------------------------------------
 
 

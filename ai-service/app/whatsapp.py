@@ -8,12 +8,14 @@ remoteJidAlt/senderPn), registra metadados seguros em log e responde 202 na hora
 A mensagem com celular e texto segue para o ritmo do bot (SQUAD1-143), que ignora a repetida ou
 antiga, espera a pessoa terminar e responde depois. Foto, áudio e outros arquivos seguem com uma
 marca ("[audio sem legenda]", "[imagem com legenda] ..."), para o agente pedir que a pessoa
-escreva (regra 7 da S4.1, SQUAD1-141).
+escreva (regra 7 da S4.1, SQUAD1-141). A foto também tem a referência guardada, para entrar
+no chamado que o bot abrir (SQUAD1-162).
 """
 
 import hmac
 import logging
 import re
+import time
 from dataclasses import dataclass
 from typing import Annotated, Any
 from urllib.parse import unquote
@@ -21,6 +23,7 @@ from urllib.parse import unquote
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 
 from app import bot_travas as travas
+from app import fotos
 from app.config import settings
 from app.ritmo import ritmo
 
@@ -237,13 +240,30 @@ async def receber_mensagem_whatsapp(request: Request) -> Response:
         logger.info("WhatsApp: número fora da lista de permitidos, ignorado")
         return Response(status_code=status.HTTP_202_ACCEPTED)
     if mensagem.celular and texto_para_o_bot:
-        ritmo.receber(
+        aceita = ritmo.receber(
             mensagem.celular,
             texto_para_o_bot,
             mensagem.message_id,
             _horario_da_mensagem(dados),
         )
+        if aceita and mensagem.midia == "imagem" and isinstance(corpo_msg, dict):
+            # SQUAD1-162: só a referência; a foto é baixada se o bot abrir o chamado.
+            fotos.guardar(
+                mensagem.celular,
+                fotos.FotoRecebida(mensagem.message_id, _tamanho_da_foto(corpo_msg)),
+                time.time(),
+            )
     return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+def _tamanho_da_foto(mensagem: dict[str, Any]) -> int | None:
+    """O tamanho que a mensagem declara (fileLength vem como número ou texto)."""
+    bloco = _desembrulhar_mensagem(mensagem).get("imageMessage")
+    valor = bloco.get("fileLength") if isinstance(bloco, dict) else None
+    try:
+        return int(valor) if valor is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
 def texto_para_o_bot_de(mensagem: MensagemWhatsApp) -> str:

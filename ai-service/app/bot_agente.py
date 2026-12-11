@@ -56,7 +56,9 @@ from pydantic_ai.usage import UsageLimits  # noqa: E402
 
 from app import bot_ferramentas as ferramentas  # noqa: E402
 from app import bot_travas as travas  # noqa: E402
+from app import fotos  # noqa: E402
 from app.config import settings  # noqa: E402
+from app.fotos import FotoRecebida  # noqa: E402
 from app.justificativa import descrever_erro  # noqa: E402
 from app.ritmo import Resposta  # noqa: E402
 from app.trava import normalizar_texto, padrao_de_termo, remover_excecoes  # noqa: E402
@@ -202,14 +204,19 @@ chamado. Se for só um cumprimento, cumprimente pelo nome e pergunte o que houve
 Se a pessoa pergunta de um chamado ("já resolveram?"), use consultar_chamados e responda com
 o status e o link. Tudo o que você diz sobre chamados vem da consulta ou do contexto.
 
-ÁUDIO, FOTO OU ARQUIVO: chegam como "[audio sem legenda]", "[imagem com legenda] ..." e
-parecidos. Você não consegue ver nem ouvir: peça para a pessoa escrever. A legenda de uma foto
-vale como texto. O chamado não leva o arquivo.
+FOTO: chega como "[imagem sem legenda]" ou "[imagem com legenda] ...". Você não vê a foto,
+mas ela fica guardada e vai junto no chamado quando ele for aberto (até 3 fotos). A legenda vale
+como texto. Não peça para a pessoa descrever a foto: pergunte só o que faltar (o que e onde).
+O aviso FOTOS, quando aparece, diz o que aconteceu com as fotos desta resposta.
+ÁUDIO, VÍDEO OU ARQUIVO: chegam como "[audio sem legenda]" e parecidos. Você não consegue ver
+nem ouvir: peça para a pessoa escrever. O chamado não leva esses arquivos.
 Se depois de algumas tentativas não entender, ofereça abrir pelo app: {link_do_app()}
 
 ABRIR É EM DOIS PASSOS:
 1. Quando souber o que e onde, chame propor_chamado e, na mesma resposta, peça a confirmação
-   com um resumo curto.
+   com um resumo curto e diga que, se quiser, a pessoa pode mandar fotos antes de responder
+   (ex.: "Posso abrir o chamado da lâmpada do hall? Se quiser, mande fotos antes."). Se ela já
+   mandou foto, diga que a foto vai junto. Em emergência, nunca peça foto.
 2. Quando a pessoa concordar ("pode", "sim", "pode sim, obrigada" etc.), chame
    confirmar_chamado.
 Se ela corrigir algo antes de confirmar, chame propor_chamado de novo e confirme com o dado
@@ -438,6 +445,10 @@ class Conversa:
     pediu_referencia_no_turno: int | None = None
     perguntas_de_local: int = 0
     local_recusado: str | None = None
+    # SQUAD1-162: fotos do assunto atual, até 3, e se o último assunto já virou chamado (foto
+    # mandada depois disso não entra).
+    fotos: list[FotoRecebida] = field(default_factory=list)
+    chamado_aberto: bool = False
     ultima: float = 0.0
     # SQUAD1-164: a conversa já foi procurada no banco (uma vez, quando não estava na memória).
     relida: bool = False
@@ -457,6 +468,10 @@ class Deps:
     numeros_conhecidos: set[int] = field(default_factory=set)
     # O que a pessoa mandou nesta resposta (SQUAD1-170: a trava do bloco olha o que ela disse).
     mensagens: list[str] = field(default_factory=list)
+    # SQUAD1-162: o aviso das fotos para o agente e o que anexar depois de enviar a resposta.
+    aviso_das_fotos: str = ""
+    chamado_aberto_id: UUID | None = None
+    fotos_para_anexar: list[FotoRecebida] = field(default_factory=list)
 
 
 _conversas: dict[str, Conversa] = {}
@@ -636,7 +651,10 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
 
     @agente.instructions
     def contexto(ctx: RunContext[Deps]) -> str:
-        return contexto_do_cadastro(ctx.deps.identificacao)
+        texto = contexto_do_cadastro(ctx.deps.identificacao)
+        if ctx.deps.aviso_das_fotos:
+            texto += "\n\n" + ctx.deps.aviso_das_fotos
+        return texto
 
     @agente.instructions
     def conversa_retomada(ctx: RunContext[Deps]) -> str:
@@ -694,7 +712,11 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
         conversa.proposta = Proposta(
             descricao, local, _uuid(condominio_id), _uuid(imovel_id), conversa.turno
         )
-        return "Rascunho guardado. Agora peça a confirmação com um resumo curto."
+        conversa.chamado_aberto = False
+        return (
+            "Rascunho guardado. Agora peça a confirmação com um resumo curto e diga que, se "
+            "quiser, a pessoa pode mandar fotos antes de responder."
+        )
 
     async def so_com_rascunho_ja_visto(
         ctx: RunContext[Deps], definicao: ToolDefinition
@@ -739,7 +761,18 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
         conversa.local_recusado = None
         ctx.deps.abriu_chamado = True
         ctx.deps.numeros_conhecidos.add(chamado.numero)
+        # SQUAD1-162: as fotos do assunto vão para o chamado depois de a resposta sair.
+        ctx.deps.chamado_aberto_id = chamado.ocorrencia_id
+        ctx.deps.fotos_para_anexar = conversa.fotos
+        conversa.fotos = []
+        conversa.chamado_aberto = True
         logger.info("WhatsApp: chamado %s aberto pelo bot", chamado.numero)
+        quantas = len(ctx.deps.fotos_para_anexar)
+        if quantas:
+            return (
+                f"Chamado aberto. Número {chamado.numero}. Link: {chamado.link}. "
+                f"{quantas} foto(s) que a pessoa mandou vão junto no chamado."
+            )
         return f"Chamado aberto. Número {chamado.numero}. Link: {chamado.link}"
 
     @agente.tool
@@ -749,6 +782,7 @@ def criar_agente(modelo: Model) -> Agent[Deps, str]:
         ctx.deps.conversa.pediu_referencia_no_turno = None
         ctx.deps.conversa.perguntas_de_local = 0
         ctx.deps.conversa.local_recusado = None
+        ctx.deps.conversa.fotos = []
         return "Rascunho descartado. Nada foi aberto."
 
     @agente.tool
@@ -923,6 +957,26 @@ def _emergencia_registrada(
     return Resposta(orientacao_sem_ia(tipos, identificacao.situacao), registrar)
 
 
+def receber_fotos(conversa: Conversa, novas: list[FotoRecebida]) -> str:
+    """Junta ao assunto as fotos que chegaram e devolve o aviso para o agente (SQUAD1-162)."""
+    if not novas:
+        return ""
+    if conversa.chamado_aberto and conversa.proposta is None:
+        return (
+            "FOTOS: a pessoa mandou foto depois de o chamado já estar aberto. A foto NÃO foi "
+            "guardada: diga que por aqui não dá para anexar foto a um chamado já aberto."
+        )
+    vagas = max(fotos.FOTOS_MAXIMAS - len(conversa.fotos), 0)
+    conversa.fotos = [*conversa.fotos, *novas[:vagas]]
+    aviso = (
+        f"FOTOS: {len(conversa.fotos)} foto(s) guardada(s) para ir junto no chamado quando ele "
+        "for aberto."
+    )
+    if len(novas) > vagas:
+        aviso += f" Passou de {fotos.FOTOS_MAXIMAS}: diga que só as 3 primeiras vão junto."
+    return aviso
+
+
 async def _responder(
     celular: str, mensagens: list[str], modelo: Model | None, momento: float
 ) -> Resposta | None:
@@ -983,6 +1037,7 @@ async def _responder(
         mensagens=list(mensagens),
     )
     deps.numeros_conhecidos.update(ch.numero for ch in identificacao.chamados_abertos)
+    deps.aviso_das_fotos = receber_fotos(conversa, fotos.retirar(celular))
     texto: str | None = None
     if modelo is None and not settings.llm_api_key:
         logger.warning("WhatsApp: LLM_API_KEY vazia, o bot responde sem a IA")
@@ -1069,6 +1124,11 @@ async def _responder(
         conversa.conversa_id = await _gravar_mensagem(celular, "saida", texto, conversa.conversa_id)
         if deps.emergencia is not None:
             await _registrar_emergencia(celular, deps.emergencia, conversa, momento)
+            conversa.chamado_aberto = True
+        if deps.chamado_aberto_id is not None and deps.fotos_para_anexar:
+            await asyncio.to_thread(
+                fotos.anexar, celular, deps.chamado_aberto_id, deps.fotos_para_anexar
+            )
         if deps.abriu_chamado:
             # A conversa ficou ligada ao chamado; a próxima mensagem começa outra.
             conversa.conversa_id = None

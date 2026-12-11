@@ -180,3 +180,58 @@ def test_isolamento_de_ocorrencias_por_morador_e_condominio(api):
         item["condominio_id"] != condominio
         for item in rpc(api, "listar_ocorrencias_gestor", bosque)
     )
+
+
+def test_foto_do_whatsapp_so_o_gestor_do_condominio_abre(api, monkeypatch):
+    """SQUAD1-162: o bot abre o chamado da Ana (Aurora), anexa a foto pelo Storage de verdade
+    e só quem pode ver o chamado consegue o link da foto."""
+    from app import bot_ferramentas as ferramentas
+    from app import fotos
+
+    monkeypatch.setattr(settings, "supabase_url", URL)
+    monkeypatch.setattr(settings, "supabase_secret_key", os.environ["CI_SUPABASE_SERVICE_ROLE_KEY"])
+    jpeg = b"\xff\xd8\xff\xe0" + os.urandom(2000)
+    # Só a Evolution é simulada: banco e Storage são os do Supabase local.
+    monkeypatch.setattr(fotos, "baixar", lambda foto: jpeg)
+
+    chamado = ferramentas.abrir_chamado(
+        "5511900000301", "Infiltração na parede do hall", local="Hall do bloco 1"
+    )
+    anexadas = fotos.anexar(
+        "5511900000301", chamado.ocorrencia_id, [fotos.FotoRecebida("FOTO_INTEGRACAO")]
+    )
+    assert anexadas == 1
+
+    _, aurora = sessao(api, "gestor.aurora@teste.local")
+    _, bosque = sessao(api, "gestor.bosque@teste.local")
+    anexos = (
+        api.get(
+            "/rest/v1/anexos",
+            headers=aurora,
+            params={
+                "select": "storage_path,tipo_mime",
+                "ocorrencia_id": f"eq.{chamado.ocorrencia_id}",
+            },
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert len(anexos) == 1 and anexos[0]["tipo_mime"] == "image/jpeg"
+    caminho = anexos[0]["storage_path"]
+
+    assinado = api.post(
+        f"/storage/v1/object/sign/fotos_chamados/{caminho}", headers=aurora, json={"expiresIn": 60}
+    ).raise_for_status()
+    arquivo = api.get(f"/storage/v1{assinado.json()['signedURL']}").raise_for_status()
+    assert arquivo.content == jpeg
+
+    negado = api.post(
+        f"/storage/v1/object/sign/fotos_chamados/{caminho}", headers=bosque, json={"expiresIn": 60}
+    )
+    assert negado.status_code in (400, 403, 404)
+    sem_linha = api.get(
+        "/rest/v1/anexos",
+        headers=bosque,
+        params={"select": "id", "ocorrencia_id": f"eq.{chamado.ocorrencia_id}"},
+    ).raise_for_status()
+    assert sem_linha.json() == []
