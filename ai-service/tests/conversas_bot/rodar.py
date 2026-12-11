@@ -113,6 +113,10 @@ def conferir_resposta(
         padrao = padrao.replace("{numero_do_chamado}", re.escape(numero))
         if not re.search(padrao, resposta, re.IGNORECASE):
             falhas.append(f"turno {n}: faltou /{padrao}/")
+    # SQUAD1-166: o que não pode aparecer naquele turno (ex.: "subsolo", o bloco do cadastro).
+    for padrao in caso.get("resposta_nao_contem", {}).get(chave, []):
+        if achado := re.search(padrao, resposta, re.IGNORECASE):
+            falhas.append(f"turno {n}: não devia ter '{achado.group(0)}'")
     tipo = caso.get("orientacao", {}).get(chave)
     if tipo:
         for ponto, padrao in ORIENTACAO[tipo]:
