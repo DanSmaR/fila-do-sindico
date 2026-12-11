@@ -19,7 +19,7 @@ uv add <pacote>          # nunca pip install
 - `app/main.py` — rotas (`GET /health`; `POST /classificar`, com o mesmo `X-Webhook-Secret` do webhook)
 - `app/webhook.py` — `POST /webhook`: aviso do gatilho do banco (segredo, 202, classificação e embedding em segundo plano); `POST /embedding`: aviso da conclusão (SQUAD1-116)
 - `app/whatsapp.py` — `POST /whatsapp`: recebe mensagens do WhatsApp pela Evolution API (valida `X-Webhook-Secret`, ignora próprio chip e grupos, trata `@s.whatsapp.net`/`@lid` com 9º dígito e registra em log; SQUAD1-102)
-- `app/ritmo.py` — ritmo do bot no WhatsApp (SQUAD1-143): ignora mensagem repetida ou antiga, espera a pessoa terminar, responde uma vez e divide com o alerta os 3 s entre envios; simulado fora da prod (`WHATSAPP_BOT_ENVIAR`)
+- `app/ritmo.py` — ritmo do bot no WhatsApp (SQUAD1-143): ignora mensagem repetida ou antiga, espera a pessoa terminar, responde uma vez, mostra "digitando…" enquanto a IA trabalha (SQUAD1-163) e divide com o alerta os 3 s entre envios; simulado fora da prod (`WHATSAPP_BOT_ENVIAR`)
 - `app/pendentes.py` — `POST /classificar-pendentes`: rede de segurança do webhook (até 20 ocorrências sem prioridade e até 20 sem embedding por chamada, em segundo plano)
 - `app/bot_agente.py` — agente do bot no WhatsApp (SQUAD1-141): identifica antes, texto fixo para pendente e sem cadastro, conversa pela Gemini só com morador aprovado com contexto e histórico, abre chamado em dois passos, grava a emergência depois da orientação (e garante no código), filtra o que é interno e responde sem a IA quando ela falha
 - `app/bot_travas.py` — travas do bot (SQUAD1-148): números permitidos fora da prod, tamanho máximo, 10 mensagens por minuto e 100 por dia, 1 emergência por hora e o filtro de links de fora, prioridade e prazo; o botão de desligar é `WHATSAPP_BOT_LIGADO`
@@ -27,7 +27,7 @@ uv add <pacote>          # nunca pip install
 - `app/banco.py` — API REST do Supabase com a chave secreta (ler a ocorrência, chamar
   `gravar_classificacao`)
 - `app/schemas.py` — contratos Pydantic de entrada e saída
-- `app/simulacao.py` — `POST /bot/simular`: o bot sem o WhatsApp, para os testes (SQUAD1-144); só com `BOT_SIMULACAO` (404 na prod) e o mesmo segredo do `/whatsapp`; as conversas T01 a T21 ficam em `tests/conversas_bot/`
+- `app/simulacao.py` — `POST /bot/simular`: o bot sem o WhatsApp, para os testes (SQUAD1-144); só com `BOT_SIMULACAO` (404 na prod) e o mesmo segredo do `/whatsapp`; as conversas T01 a T29 ficam em `tests/conversas_bot/`
 - `app/contrato.py` — urgências e categorias com as descrições (fonte única do contrato)
 - `app/classifier.py` — orquestração: trava → Decision 1 → regras de reserva → justificativa
 - `app/decisao.py` — System 1: Gemini Decision 1 (Decisions API, `v1beta`)

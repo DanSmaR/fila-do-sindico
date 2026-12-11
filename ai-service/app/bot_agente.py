@@ -999,6 +999,7 @@ async def _responder(
         logger.warning("WhatsApp: teto de chamadas da Gemini do bot atingido, resposta sem a IA")
     else:
         uso = None
+        inicio_ia = time.perf_counter()
         try:
             resultado = await criar_agente(modelo or criar_modelo()).run(
                 "\n".join(mensagens),
@@ -1059,6 +1060,12 @@ async def _responder(
                 travas.limites.liberar_emergencia(celular)
             deps.emergencia = None
         finally:
+            # SQUAD1-163: tempo da Gemini e quantas chamadas, sem o texto nem o número.
+            logger.info(
+                "WhatsApp: IA respondeu em %.1f s, %s chamada(s)",
+                time.perf_counter() - inicio_ia,
+                uso if uso is not None else "? (falhou)",
+            )
             # Devolve as chamadas reservadas que não foram usadas. Na falha, sem saber
             # quantas foram, ficam todas.
             if uso is not None:

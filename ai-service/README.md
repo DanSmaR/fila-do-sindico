@@ -156,6 +156,8 @@ Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
 6. A mensagem com celular e texto vai para o ritmo do bot (`app/ritmo.py`, `SQUAD1-143`): repetida (mesmo `id`) ou com mais de 2 minutos é ignorada.
    O bot espera `WHATSAPP_ESPERA_SEGUNDOS` depois da última mensagem do mesmo celular e responde uma vez só, com todas juntas.
    O envio divide a vez com o alerta: no mínimo 3 s entre mensagens do chip.
+   Enquanto a IA prepara a resposta, a pessoa vê "digitando…" (`POST /chat/sendPresence/<instância>`, `SQUAD1-163`), renovado em blocos de 8 s por até 64 s; não é mensagem e não gasta cota da Gemini.
+   O log de cada resposta traz o tempo da Gemini, quantas chamadas ela fez e o tempo total depois da espera, sem o texto nem o número.
    Com `WHATSAPP_BOT_ENVIAR` falso (local e stage), a resposta fica só no log.
    Foto, áudio, vídeo, documento e figurinha vão com uma marca (`[audio sem legenda]`, `[imagem com legenda] ...`), para o agente pedir que a pessoa escreva.
    Reação e mensagem apagada não vão.
@@ -188,7 +190,7 @@ Regras em `docs/decisoes/2026-12-08-squad1-144-testes-do-bot.md`.
 6. A conversa continua na chamada seguinte do mesmo celular; `nova_conversa: true` começa do zero.
    Faça uma chamada por celular de cada vez: a rota não passa pelo ritmo, e duas ao mesmo tempo misturam o histórico.
 
-As conversas T01 a T21 da S4.1 rodam por esta rota com `tests/conversas_bot/rodar.py` (veja o README de lá).
+As conversas T01 a T29 da S4.1 rodam por esta rota com `tests/conversas_bot/rodar.py` (veja o README de lá).
 
 ## Classificação
 
@@ -306,7 +308,7 @@ order by s.created_at desc;
 - `app/whatsapp.py`: recebimento e registro das mensagens do WhatsApp enviadas pela Evolution API (`POST /whatsapp`)
 - `app/config.py`: variáveis de ambiente
 - `scripts/`: avaliação da classificação contra o gabarito (`avaliar_gabarito.py` e `metricas.py`)
-- `tests/conversas_bot/`: as conversas de teste do bot (T01 a T21), os dados, o roteiro e os resultados (veja o README de lá)
+- `tests/conversas_bot/`: as conversas de teste do bot (T01 a T29), os dados, o roteiro e os resultados (veja o README de lá)
 - `tests/gabarito/`: o gabarito de relatos rotulados e os resultados das rodadas (veja o README de lá)
 
 ## Trava de palavras de risco
