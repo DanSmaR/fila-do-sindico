@@ -51,6 +51,7 @@ Não liste migrações aqui: toda PR com migração mexeria no mesmo parágrafo.
 | `vinculos_imovel` | Unidades de cada vínculo (morador pode ter mais de uma) |
 | `solicitacoes_vinculo` | Pré-cadastro do morador (criado pelo cadastro); o gestor do condomínio aprova ou recusa |
 | `documentos_comprobatorios` | Comprovantes no bucket privado `documentos`, caminho `<uid>/<arquivo>` |
+| `anexos` | Fotos do chamado no bucket privado `fotos_chamados` (SQUAD1-162), caminho `<ocorrencia_id>/<uuid>.<jpg\|png\|webp>`, até 3 por chamado e 5 MB cada. Só o bot grava, por `bot_anexar_foto`; leem o gestor do condomínio, quem registrou e o admin (o Storage segue o RLS de `anexos`) |
 | `ocorrencias`, `anexos`, `classificacoes_ia`, `decisoes`, `historico_status` | Ocorrências, arquivos, sugestões da IA, decisões e mudanças de status |
 | `comentarios_ocorrencia` | Comentários internos do síndico em ocorrências (`texto` até 800 caracteres, `autor_id`, `created_at`). Somente inserção (gatilho da SQUAD1-91) e escrita só por `adicionar_comentario_ocorrencia` |
 | `conversas_whatsapp`, `mensagens_whatsapp` | Sessões de atendimento e mensagens do bot no WhatsApp (SQUAD1-142): histórico imutável (`mensagens_whatsapp` só inserção), visíveis apenas ao gestor ativo quando vinculadas a uma ocorrência do condomínio |
@@ -60,11 +61,12 @@ Não liste migrações aqui: toda PR com migração mexeria no mesmo parágrafo.
 | `sugestoes_funcionario` | Funcionário sugerido pela IA para a ocorrência (SQUAD1-110): `funcionario_id` (nulo quando ninguém serve) e `motivo` (até 800). Só inserção; vale a mais recente, e só se o funcionário continuar ativo |
 | `decisoes_responsavel` | Cada decisão do síndico sobre quem resolve: `resultado` (`enviou_sugerido`, `trocou`, `assumiu` ou `sem_sugestao`), `sugestao_id`, `funcionario_id` (nulo em `assumiu`) e `autor_id`. Só inserção; para medir os acertos da IA, vale a primeira de cada ocorrência |
 | `responsaveis_gestor` | Síndico responsável pela ocorrência ("Eu cuido"): `gestor_id`, no máximo um por ocorrência. Um gatilho apaga a linha quando o status muda para `novo` ou `delegado`; em `concluido` ela fica. O funcionário responsável continua em `delegacoes` |
+| `resumos_ocorrencia` | Resumo da ocorrência escrito pela IA (SQUAD1-169): `ocorrencia_id` (chave), `condominio_id` (chave composta com a ocorrência), `texto` (até 500 caracteres), `modelo_versao`, `gerado_em`. Num grupo, fica na principal e junta todos os relatos |
 | `embeddings_ocorrencia` | Vetor de 768 dimensões (`extensions.vector(768)`, `pgvector`) de cada ocorrência para busca de casos parecidos (SQUAD1-108): `ocorrencia_id`, `condominio_id`, `embedding`, `modelo`, `com_conclusao`, `updated_at`. Sem acesso direto pela API; leitura e escrita só por funções |
 | `avisos_morador` | Avisos no WhatsApp ao morador quando a ocorrência é encaminhada ou concluída (`SQUAD1-130`): chave única `(ocorrencia_id, tipo)` (`encaminhada` / `concluida`), `situacao` (`pendente`, `enviando`, `enviado`, `simulado`, `falha`), `mensagens` e `dia_reserva` compartilhados na cota diária do chip; leitura só para o gestor ativo do condomínio |
 
-Ainda não existem: `conversas` e `mensagens` (chat) e a escrita de anexos (entram com as
-histórias que usam). A ocorrência é criada só pelas funções `registrar_ocorrencia` (morador) e
+Ainda não existem: `conversas` e `mensagens` (chat). A escrita de anexos existe só para o bot
+(`bot_anexar_foto`, SQUAD1-162). A ocorrência é criada só pelas funções `registrar_ocorrencia` (morador) e
 `registrar_ocorrencia_gestor` (descrição de até 800 caracteres), e o status muda só por
 `alterar_status_ocorrencia`. O status é `novo`, `em_andamento`, `delegado` ou `concluido`;
 `delegado` só vem da delegação para um funcionário (US 3), nunca da troca manual.
@@ -111,6 +113,12 @@ Mudar o status ou delegar um relato é recusado.
 - Para mostrar a sugestão, o front usa só a linha mais recente de `sugestoes_funcionario` e confere se o funcionário está `ativo`.
   Se não estiver, não há sugestão: a linha anterior não volta a valer.
   No card, ela aparece só em `novo`; na janela de Delegar, sempre que ela abrir (o banco compara a escolha com a sugestão em qualquer status que permita delegar).
+- `resumos_ocorrencia` só é lida pelo gestor ativo do condomínio. O morador não lê, nem da
+  própria ocorrência: num grupo, o resumo junta o que os vizinhos relataram. Só a `service_role`
+  (o ai-service) grava. Os gatilhos `resumo_ao_mudar_relato` (descrição ou local mudou, ex.:
+  `bot_atualizar_chamado`) e `resumo_ao_mudar_grupo` (insert em `eventos_grupo`) chamam
+  `POST /resumo` do ai-service pelo `pg_net`, com o segredo do Vault, no máximo 1 vez por minuto
+  por ocorrência (`private.avisos_resumo`). Quem vira relato de um grupo perde o resumo próprio.
 - `embeddings_ocorrencia` não tem leitura nem escrita diretas pela API (`anon`, `authenticated` e
   `service_role`). A busca `buscar_casos_parecidos` devolve até 3 ocorrências concluídas apenas da
   carteira de condomínios em que quem chama é gestor ativo.
@@ -212,9 +220,11 @@ no encerramento.
 | `bot_identificar_morador(p_celular)` | só a `service_role` (`ai-service`, SQUAD1-142). Normaliza o celular com 9º dígito (`S3.1`/`S3.3`) e devolve `aprovado` (condomínios, unidades e chamados abertos sem prioridade), `pendente` ou `nao_cadastrado` |
 | `bot_ler_conversa_recente(p_celular)` | só a `service_role` (`ai-service`, SQUAD1-164). Devolve as 10 últimas mensagens (`direcao`, `conteudo`), de até 3 horas, da conversa aberta e ainda sem chamado do próprio celular, para o bot refazer o histórico depois de um reinício. As tabelas continuam fechadas para a `service_role` |
 | `bot_registrar_emergencia(p_celular, p_descricao, p_local, p_condominio_id, p_imovel_id, p_conversa_id)` | só a `service_role` (`ai-service`, SQUAD1-142). Só para morador aprovado: grava ocorrência `urgente` (`seguranca`), registra classificação inicial e dispara o alerta da `S3.3` pelo gatilho normal |
+| `bot_anexar_foto(p_celular, p_ocorrencia_id, p_storage_path, p_tipo_mime, p_tamanho_bytes)` | só a `service_role` (`ai-service`, SQUAD1-162). Liga ao chamado a foto já enviada ao bucket `fotos_chamados`: só no chamado `whatsapp` deste celular aberto na última hora, JPEG, PNG ou WebP, até 5 MB, caminho na pasta do chamado e no máximo 3 por chamado |
 | `bot_registrar_mensagem_conversa(p_celular, p_direcao, p_conteudo, p_conversa_id, p_message_sid)` | só a `service_role` (`ai-service`, SQUAD1-142). Guarda todas as mensagens (`entrada`/`saida`) das conversas do WhatsApp, inclusive de celulares não cadastrados |
 | `dados_da_sugestao(p_ocorrencia_id)` | só a `service_role` (o ai-service; o front nunca chama). Devolve um JSON com o `status`, a `categoria` (`categoria_atual`) e os `funcionarios` ativos do condomínio da ocorrência (`id`, `nome`, `funcao` e `tarefas_abertas`, que são as delegações `ativa`), em ordem de nome. Nulo se a ocorrência não existe. Não devolve o celular nem nada da delegação além da contagem (SQUAD1-119) |
 | `dados_do_embedding(p_ocorrencia_id)` | só a `service_role` (o ai-service; o front nunca chama). Devolve um JSON com `status`, `local`, `descricao` e `comentario` (o da última delegação `concluida`, ou nulo). Nulo se a ocorrência não existe. Nada de quem registrou, do funcionário nem do condomínio (SQUAD1-116) |
+| `dados_do_resumo(p_ocorrencia_id)` | só a `service_role` (o ai-service). Se a ocorrência é um relato de grupo, usa a principal. Devolve `ocorrencia_id` e `condominio_id` da principal e `relatos` (a principal primeiro): `local`, `descricao`, `criado_em` e as últimas 40 mensagens da `conversa` do WhatsApp (`direcao`, `conteudo`). Nada de nome, celular, origem nem prioridade. Nulo se não existe (SQUAD1-169) |
 | `gravar_classificacao(p_ocorrencia_id, p_urgencia, p_categoria, p_justificativa, p_origem, p_modelo_versao, p_titulo_curto)` | só a `service_role` (o ai-service; o front nunca chama). `p_urgencia`: `urgente`, `alta`, `normal` ou `baixa`. `p_origem`: `ia`, `regra`, `ia+trava` ou `regra+trava`. `p_modelo_versao` e `p_titulo_curto` (até 80 caracteres) são opcionais. Grava o histórico em `classificacoes_ia` (`status_processamento = 'sucesso'`) e atualiza `categoria_atual`, `titulo_curto` e `urgencia_atual`; se o gestor já definiu a prioridade (`definir_prioridade_ocorrencia`), a urgência dele fica. Se a ocorrência já foi classificada, devolve a classificação existente sem mudar nada |
 | `gravar_embedding_ocorrencia(p_ocorrencia_id, p_embedding, p_modelo, p_com_conclusao)` | só a `service_role` (o ai-service). Valida vetor real de 768 dimensões, sem `NaN`/infinitos nem vetor nulo, e grava ou substitui o embedding da ocorrência em `embeddings_ocorrencia` (`p_com_conclusao` opcional, padrão `false`) |
 | `gravar_sugestao_funcionario(p_ocorrencia_id, p_funcionario_id, p_motivo)` | só a `service_role` (o ai-service; o front nunca chama). Só com a ocorrência em `novo`. `p_funcionario_id` nulo quando ninguém serve; senão, precisa estar ativo e ser do mesmo condomínio. `p_motivo` é obrigatório, até 800 caracteres. Cada chamada grava outra linha em `sugestoes_funcionario` e devolve o `id` |

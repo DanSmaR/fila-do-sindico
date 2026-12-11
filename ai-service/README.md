@@ -143,6 +143,20 @@ Regras em `docs/decisoes/2026-12-02-squad1-116-embeddings.md`.
   Sem `LLM_API_KEY`, nada é gerado.
 - Lê o texto por `dados_do_embedding` e grava por `gravar_embedding_ocorrencia`; a tabela, a gravação e a busca são da SQUAD1-108.
 
+### Resumo da ocorrência
+
+S4.3 (SQUAD1-169), regras 1 a 7. Regras em `docs/decisoes/2026-12-10-squad1-169-resumo-da-ocorrencia.md`.
+
+- **Ao registrar:** depois da classificação, da sugestão e do embedding, uma chamada à Gemini (separada da do título) escreve o resumo e grava em `resumos_ocorrencia`.
+- **Ao mudar:** os gatilhos do banco chamam `POST /resumo` com `{id}` (mesmo segredo do `/webhook`, **202**) quando o bot complementa o chamado ou a síndica junta ou tira relatos.
+  Num grupo, o resumo é da principal e considera todos os relatos.
+- **Entrada:** `dados_do_resumo` (local, relato, quando chegou e a conversa do WhatsApp, sem nome, celular, origem nem prioridade).
+- **Saída:** até 500 caracteres, sem telefone, e-mail nem aspas (`app/resumo.py`).
+- **Limites:** o banco avisa no máximo 1 vez por minuto por ocorrência; aqui, no máximo 10 resumos por hora por ocorrência e 30 no total; se nada mudou desde o último, não chama a Gemini.
+- **Falha:** fica no log e continua o resumo anterior (ou nenhum: a janela mostra as mensagens abertas).
+  Sem `LLM_API_KEY`, nada é gerado.
+- Modelo `LLM_MODELO_RESUMO` (padrão `gemini-3.5-flash-lite`), tempo limite `LLM_TIMEOUT_RESUMO_SEGUNDOS` (20).
+
 ### Recebimento do WhatsApp (Evolution API)
 
 Rota `POST /whatsapp` que prepara o recebimento de mensagens para a S4.1 (`SQUAD1-102`, usando Evolution API conforme `SQUAD1-146`).
@@ -156,10 +170,17 @@ Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
 6. A mensagem com celular e texto vai para o ritmo do bot (`app/ritmo.py`, `SQUAD1-143`): repetida (mesmo `id`) ou com mais de 2 minutos é ignorada.
    O bot espera `WHATSAPP_ESPERA_SEGUNDOS` depois da última mensagem do mesmo celular e responde uma vez só, com todas juntas.
    O envio divide a vez com o alerta: no mínimo 3 s entre mensagens do chip.
+   Se a resposta deixa um rascunho de chamado esperando a confirmação e a pessoa não escreve nada em 10 minutos, sai um aviso fixo, sem a Gemini: "Como não tive resposta, não abri o chamado "...". Se quiser abrir, é só me escrever de novo." (`SQUAD1-167`). O rascunho é apagado junto; qualquer mensagem nova cancela o aviso.
    Enquanto a IA prepara a resposta, a pessoa vê "digitando…" (`POST /chat/sendPresence/<instância>`, `SQUAD1-163`), renovado em blocos de 8 s por até 64 s; não é mensagem e não gasta cota da Gemini.
    O log de cada resposta traz o tempo da Gemini, quantas chamadas ela fez e o tempo total depois da espera, sem o texto nem o número.
    Com `WHATSAPP_BOT_ENVIAR` falso (local e stage), a resposta fica só no log.
-   Foto, áudio, vídeo, documento e figurinha vão com uma marca (`[audio sem legenda]`, `[imagem com legenda] ...`), para o agente pedir que a pessoa escreva.
+   Foto, áudio, vídeo, documento e figurinha vão com uma marca (`[audio sem legenda]`, `[imagem com legenda] ...`); vídeo e arquivo, para o agente pedir que a pessoa escreva.
+   Áudio e foto são entendidos (`app/midias.py`, S4.2, `SQUAD1-168`): antes do agente, cada um é baixado pela Evolution e uma chamada à Gemini transcreve o áudio ou descreve a foto, e a marca vira o texto (`[áudio] "..."`, `[foto] "..."`).
+   Áudio de até 1 minuto, no máximo 2 áudios e 3 fotos por resposta, e cada um conta no teto de chamadas da Gemini; o que não for entendido fica com a marca e o bot pede para escrever, com o aviso dos Bombeiros (193) quando é áudio.
+   Texto escrito que imita a marca (`[audio ...]`) perde os colchetes.
+   A foto também tem a referência guardada (`app/fotos.py`, `SQUAD1-162`): até 3 fotos do assunto vão junto no chamado que o bot abrir.
+   Depois de a resposta sair, cada foto é baixada pela Evolution (`/chat/getBase64FromMediaMessage`), conferida pelo tipo real (JPEG, PNG ou WebP) e pelo tamanho (até 5 MB), enviada ao bucket privado `fotos_chamados` e ligada ao chamado por `bot_anexar_foto`.
+   Foto mandada depois de o chamado estar aberto não entra; o gestor vê as fotos na janela da ocorrência.
    Reação e mensagem apagada não vão.
 7. Quem responde é o agente do bot (`app/bot_agente.py`, `SQUAD1-141`).
    Ele procura o celular no cadastro antes da IA e só grava pelas ferramentas da `SQUAD1-142`.

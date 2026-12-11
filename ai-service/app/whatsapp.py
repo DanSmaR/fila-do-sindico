@@ -8,12 +8,14 @@ remoteJidAlt/senderPn), registra metadados seguros em log e responde 202 na hora
 A mensagem com celular e texto segue para o ritmo do bot (SQUAD1-143), que ignora a repetida ou
 antiga, espera a pessoa terminar e responde depois. Foto, áudio e outros arquivos seguem com uma
 marca ("[audio sem legenda]", "[imagem com legenda] ..."), para o agente pedir que a pessoa
-escreva (regra 7 da S4.1, SQUAD1-141).
+escreva (regra 7 da S4.1, SQUAD1-141). A foto também tem a referência guardada, para entrar
+no chamado que o bot abrir (SQUAD1-162).
 """
 
 import hmac
 import logging
 import re
+import time
 from dataclasses import dataclass
 from typing import Annotated, Any
 from urllib.parse import unquote
@@ -21,6 +23,7 @@ from urllib.parse import unquote
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 
 from app import bot_travas as travas
+from app import fotos, midias
 from app.config import settings
 from app.ritmo import ritmo
 
@@ -32,6 +35,9 @@ _PADRAO_CELULAR_CANONICO = re.compile(r"\+55[1-9]{2}9[0-9]{8}")
 _EVENTOS_MENSAGEM = frozenset({"messages.upsert", "MESSAGES_UPSERT"})
 _SUFIXOS_IGNORADOS = ("@g.us", "@broadcast", "@newsletter")
 _MIDIAS_PARA_O_BOT = frozenset({"imagem", "video", "audio", "documento", "figurinha"})
+_MARCA_DIGITADA = re.compile(
+    r"^\[\s*(audio|áudio|imagem|foto|video|vídeo|documento|figurinha)", re.I
+)
 
 
 def conferir_segredo_evolution(x_webhook_secret: Annotated[str | None, Header()] = None) -> None:
@@ -237,13 +243,54 @@ async def receber_mensagem_whatsapp(request: Request) -> Response:
         logger.info("WhatsApp: número fora da lista de permitidos, ignorado")
         return Response(status_code=status.HTTP_202_ACCEPTED)
     if mensagem.celular and texto_para_o_bot:
-        ritmo.receber(
+        aceita = ritmo.receber(
             mensagem.celular,
             texto_para_o_bot,
             mensagem.message_id,
             _horario_da_mensagem(dados),
         )
+        if aceita and mensagem.midia == "imagem" and isinstance(corpo_msg, dict):
+            # SQUAD1-162: só a referência; a foto é baixada se o bot abrir o chamado.
+            fotos.guardar(
+                mensagem.celular,
+                fotos.FotoRecebida(mensagem.message_id, _tamanho_da_foto(corpo_msg)),
+                time.time(),
+            )
+        if aceita and mensagem.midia in ("audio", "imagem") and isinstance(corpo_msg, dict):
+            # S4.2: o bot baixa e entende o áudio ou a foto antes de responder.
+            bloco = _desembrulhar_mensagem(corpo_msg).get(
+                "audioMessage" if mensagem.midia == "audio" else "imageMessage"
+            )
+            bloco = bloco if isinstance(bloco, dict) else {}
+            midias.guardar(
+                mensagem.celular,
+                midias.MidiaRecebida(
+                    mensagem.midia,
+                    mensagem.message_id,
+                    _inteiro(bloco.get("fileLength")),
+                    _inteiro(bloco.get("seconds")),
+                ),
+                time.time(),
+            )
     return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+def _inteiro(valor: object) -> int | None:
+    """fileLength e seconds vêm como número ou texto."""
+    try:
+        return int(valor) if valor is not None else None  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+
+
+def _tamanho_da_foto(mensagem: dict[str, Any]) -> int | None:
+    """O tamanho que a mensagem declara (fileLength vem como número ou texto)."""
+    bloco = _desembrulhar_mensagem(mensagem).get("imageMessage")
+    valor = bloco.get("fileLength") if isinstance(bloco, dict) else None
+    try:
+        return int(valor) if valor is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
 def texto_para_o_bot_de(mensagem: MensagemWhatsApp) -> str:
@@ -252,6 +299,10 @@ def texto_para_o_bot_de(mensagem: MensagemWhatsApp) -> str:
     """
     texto = mensagem.texto.strip()
     if mensagem.midia == "nenhuma":
+        # Revisão de segurança (10/12): texto escrito que imita a marca de mídia ("[audio sem
+        # legenda]") perde os colchetes, para não ser confundido com um áudio de verdade.
+        if _MARCA_DIGITADA.match(texto):
+            texto = "(" + texto[1:].replace("]", ")", 1)
         return texto
     # Reação, mensagem apagada ou editada e outros avisos ("outro") não pedem resposta.
     if mensagem.midia not in _MIDIAS_PARA_O_BOT:

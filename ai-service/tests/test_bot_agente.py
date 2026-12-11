@@ -1208,6 +1208,271 @@ def test_emergencia_com_local_longo_volta_para_a_ia_antes_de_reservar(banco):
     assert banco.emergencias[0]["local"] == "corredor"
 
 
+# --- Fotos no chamado (SQUAD1-162) --------------------------------------------
+
+
+@pytest.fixture
+def fotos_falsas(monkeypatch):
+    from app import fotos
+
+    fotos.esquecer()
+    anexadas: list[tuple[str, UUID, list]] = []
+
+    def anexar(celular, ocorrencia_id, lista):
+        anexadas.append((celular, ocorrencia_id, [f.message_id for f in lista]))
+        return len(lista)
+
+    monkeypatch.setattr(fotos, "anexar", anexar)
+    yield fotos, anexadas
+    fotos.esquecer()
+
+
+def test_fotos_do_assunto_vao_para_o_chamado_depois_do_envio(banco, fotos_falsas):
+    fotos, anexadas = fotos_falsas
+    roteiro = Roteiro(
+        ([PROPOR], "Posso abrir o chamado do vazamento? Se quiser, mande fotos antes."),
+        ([], "Recebi a foto. Posso abrir?"),
+        ([CONFIRMAR], "Pronto, chamado 128 aberto: http://app.teste/minhas-ocorrencias"),
+    )
+    fotos.guardar(CELULAR, fotos.FotoRecebida("F1"), 1000.0)
+    enviar(responder(roteiro, "[imagem com legenda] vazamento na garagem, vaga 12"))
+    assert "FOTOS: 1 foto(s) guardada(s)" in roteiro.instrucoes[0]
+
+    fotos.guardar(CELULAR, fotos.FotoRecebida("F2"), 1000.0)
+    enviar(responder(roteiro, "[imagem sem legenda]"))
+    assert "FOTOS: 2 foto(s) guardada(s)" in roteiro.instrucoes[1]
+
+    resposta = responder(roteiro, "pode")
+    assert anexadas == []  # só depois de a resposta sair
+    assert any("2 foto(s) que a pessoa mandou vão junto" in r for r in roteiro.retornos)
+    enviar(resposta)
+    assert anexadas == [(CELULAR, OCORRENCIA, ["F1", "F2"])]
+
+
+def test_passou_de_3_fotos_so_as_3_primeiras_vao(banco, fotos_falsas):
+    fotos, anexadas = fotos_falsas
+    roteiro = Roteiro(([PROPOR], "Posso abrir?"), ([CONFIRMAR], "Aberto, 128."))
+    for n in range(5):
+        fotos.guardar(CELULAR, fotos.FotoRecebida(f"F{n}"), 1000.0)
+    enviar(responder(roteiro, "vazamento na garagem, vaga 12"))
+    assert "só as 3 primeiras vão junto" in roteiro.instrucoes[0]
+    enviar(responder(roteiro, "pode"))
+    assert anexadas == [(CELULAR, OCORRENCIA, ["F0", "F1", "F2"])]
+
+
+def test_foto_depois_de_aberto_nao_entra(banco, fotos_falsas):
+    fotos, anexadas = fotos_falsas
+    roteiro = Roteiro(
+        ([PROPOR], "Posso abrir?"),
+        ([CONFIRMAR], "Aberto, 128."),
+        ([], "Por aqui não dá para anexar foto a um chamado já aberto."),
+    )
+    enviar(responder(roteiro, "vazamento na garagem, vaga 12"))
+    enviar(responder(roteiro, "pode"))
+    fotos.guardar(CELULAR, fotos.FotoRecebida("DEPOIS"), 1000.0)
+    # Um minuto depois: fora do teto de chamadas da Gemini por minuto (SQUAD1-148).
+    enviar(responder(roteiro, "[imagem sem legenda]", agora=1061.0))
+    assert "NÃO foi guardada" in roteiro.instrucoes[2]
+    assert anexadas == []
+    assert bot_agente._conversas[CELULAR].fotos == []
+
+
+def test_desistir_descarta_as_fotos(banco, fotos_falsas):
+    fotos, anexadas = fotos_falsas
+    roteiro = Roteiro(
+        ([PROPOR], "Posso abrir?"),
+        ([("descartar_proposta", {})], "Tudo bem, não abri nada."),
+    )
+    fotos.guardar(CELULAR, fotos.FotoRecebida("F1"), 1000.0)
+    enviar(responder(roteiro, "vazamento na garagem, vaga 12"))
+    enviar(responder(roteiro, "deixa pra lá"))
+    assert bot_agente._conversas[CELULAR].fotos == []
+    assert anexadas == []
+
+
+def test_novo_assunto_depois_de_aberto_volta_a_aceitar_foto(banco, fotos_falsas):
+    fotos, anexadas = fotos_falsas
+    roteiro = Roteiro(
+        ([PROPOR], "Posso abrir?"),
+        ([CONFIRMAR], "Aberto, 128."),
+        ([PROPOR], "Posso abrir este também?"),
+    )
+    enviar(responder(roteiro, "vazamento na garagem, vaga 12"))
+    enviar(responder(roteiro, "pode"))
+    enviar(responder(roteiro, "outra coisa: lâmpada do hall queimada", agora=1061.0))
+    fotos.guardar(CELULAR, fotos.FotoRecebida("NOVA"), 1000.0)
+    assert "guardada" in bot_agente.receber_fotos(
+        bot_agente._conversas[CELULAR], fotos.retirar(CELULAR)
+    )
+
+
+def test_cadastro_pendente_nao_guarda_foto(fotos_falsas, banco):
+    fotos, anexadas = fotos_falsas
+    banco.situacao = "pendente"
+    fotos.guardar(CELULAR, fotos.FotoRecebida("F1"), 1000.0)
+    enviar(responder_sem_ia("[imagem sem legenda]"))
+    assert anexadas == []
+    assert bot_agente._conversas.get(CELULAR) is None or bot_agente._conversas[CELULAR].fotos == []
+
+
+def test_instrucoes_pedem_foto_junto_com_a_confirmacao():
+    texto = bot_agente.instrucoes()
+    assert "se quiser, a pessoa pode mandar fotos antes de responder" in texto
+    assert "Em emergência, nunca peça foto" in texto
+    assert "vai junto no chamado" in texto
+
+
+# --- S4.2: áudio e foto viram texto antes do agente ---------------------------
+
+
+@pytest.fixture
+def midias_falsas(monkeypatch):
+    from app import midias
+
+    textos: dict[str, str] = {}
+
+    async def entender(celular, mensagens, momento):
+        return [textos.get(m, m) for m in mensagens]
+
+    monkeypatch.setattr(midias, "entender", entender)
+    return textos
+
+
+def test_audio_entendido_vai_para_o_agente_e_para_a_conversa_gravada(banco, midias_falsas):
+    midias_falsas["[audio sem legenda]"] = "[áudio] tá vazando água do teto da garagem, vaga 12"
+    roteiro = Roteiro(([PROPOR], "Posso abrir o chamado do vazamento na garagem?"))
+    enviar(responder(roteiro, "[audio sem legenda]"))
+    ultima = roteiro.vistos[0][-1]
+    textos = [p.content for p in ultima.parts if isinstance(p, UserPromptPart)]
+    assert textos == ["[áudio] tá vazando água do teto da garagem, vaga 12"]
+    assert banco.mensagens[0][:2] == (
+        "entrada",
+        "[áudio] tá vazando água do teto da garagem, vaga 12",
+    )
+
+
+def test_emergencia_por_audio_e_registrada_pelo_codigo(banco, midias_falsas):
+    midias_falsas["[audio sem legenda]"] = "[áudio] tá com um cheiro forte de gás no corredor"
+    roteiro = Roteiro(
+        (
+            [],
+            "Não acenda luz, fósforo nem isqueiro, não use o elevador, abra as janelas e "
+            "saia se for seguro. Bombeiros: 193. Já avisei o síndico.",
+        ),
+    )
+    enviar(responder(roteiro, "[audio sem legenda]"))
+    assert len(banco.emergencias) == 1
+
+
+def test_pendente_nao_tem_o_audio_entendido(banco, midias_falsas, monkeypatch):
+    from app import midias
+
+    chamadas = []
+
+    async def entender(celular, mensagens, momento):
+        chamadas.append(mensagens)
+        return mensagens
+
+    monkeypatch.setattr(midias, "entender", entender)
+    banco.situacao = "pendente"
+    enviar(responder_sem_ia("[audio sem legenda]"))
+    assert chamadas == []
+
+
+# --- Aviso de chamado não aberto (SQUAD1-167) ---------------------------------------------
+
+
+def _avisar(resposta):
+    assert resposta.aviso_sem_resposta is not None
+    return asyncio.run(resposta.aviso_sem_resposta())
+
+
+def test_rascunho_esperando_confirmacao_agenda_o_aviso(banco):
+    roteiro = Roteiro(([PROPOR], "Abro o chamado da água caindo na garagem, vaga 12?"))
+    resposta = responder(roteiro, "água caindo do teto da garagem, perto da vaga 12")
+    enviar(resposta)
+    aviso = _avisar(resposta)
+    assert aviso.texto == (
+        'Como não tive resposta, não abri o chamado "Água caindo do teto da garagem". '
+        "Se quiser abrir, é só me escrever de novo."
+    )
+    conversa = bot_agente._conversas[CELULAR]
+    # O rascunho some junto: um "pode" atrasado não abre nada.
+    assert conversa.proposta is None
+    # O histórico mostra à IA que o aviso saiu.
+    assert conversa.historico[-1].parts[-1].content == aviso.texto
+    asyncio.run(aviso.depois_de_enviar())
+    assert banco.mensagens[-1][:2] == ("saida", aviso.texto)
+
+
+def test_pode_depois_do_aviso_nao_abre(banco):
+    roteiro = Roteiro(
+        ([PROPOR], "Abro o chamado da água caindo na garagem, vaga 12?"),
+        ([CONFIRMAR], "..."),
+    )
+    resposta = responder(roteiro, "água caindo do teto da garagem, perto da vaga 12")
+    enviar(resposta)
+    enviar(_avisar(resposta))
+    enviar(responder(roteiro, "pode", agora=1700.0))
+    assert banco.chamados == []
+
+
+def test_sem_rascunho_nao_ha_aviso(banco):
+    roteiro = Roteiro(([], "Oi, Ana! O que houve?"))
+    assert responder(roteiro, "oi").aviso_sem_resposta is None
+
+
+def test_chamado_aberto_nao_tem_aviso(banco):
+    roteiro = Roteiro(
+        ([PROPOR], "Abro o chamado da água caindo na garagem, vaga 12?"),
+        ([CONFIRMAR], "Pronto, chamado 128 aberto: http://app.teste/minhas-ocorrencias"),
+    )
+    primeira = responder(roteiro, "água caindo do teto da garagem, perto da vaga 12")
+    enviar(primeira)
+    segunda = responder(roteiro, "pode", agora=1100.0)
+    enviar(segunda)
+    assert segunda.aviso_sem_resposta is None
+    # O aviso da primeira resposta, se ainda rodasse, não manda nada.
+    assert asyncio.run(primeira.aviso_sem_resposta()) is None
+
+
+def test_aviso_vale_so_para_o_mesmo_rascunho(banco):
+    roteiro = Roteiro(
+        ([PROPOR], "Abro o chamado da água caindo na garagem, vaga 12?"),
+        ([PROPOR], "Abro com o local corrigido?"),
+    )
+    primeira = responder(roteiro, "água caindo do teto da garagem, perto da vaga 12")
+    enviar(primeira)
+    segunda = responder(roteiro, "na verdade é perto da vaga 13", agora=1100.0)
+    enviar(segunda)
+    assert asyncio.run(primeira.aviso_sem_resposta()) is None
+    assert segunda.aviso_sem_resposta is not None
+
+
+def test_aviso_respeita_o_botao_de_desligar(banco, monkeypatch):
+    roteiro = Roteiro(([PROPOR], "Abro o chamado?"))
+    resposta = responder(roteiro, "água caindo do teto da garagem, perto da vaga 12")
+    monkeypatch.setattr(bot_agente.settings, "whatsapp_bot_ligado", False)
+    assert _avisar(resposta) is None
+    assert bot_agente._conversas[CELULAR].proposta is not None
+
+
+def test_aviso_nao_fura_o_teto_geral(banco, monkeypatch):
+    roteiro = Roteiro(([PROPOR], "Abro o chamado?"))
+    resposta = responder(roteiro, "água caindo do teto da garagem, perto da vaga 12")
+    monkeypatch.setattr(bot_agente.travas.limites, "reservar_resposta", lambda agora: False)
+    assert _avisar(resposta) is None
+
+
+def test_resumo_do_aviso_passa_pelo_filtro_de_links():
+    proposta = bot_agente.Proposta(
+        "Vazamento, veja golpe.example.com/premio", "garagem", None, None, 1
+    )
+    texto = bot_agente.texto_do_aviso_sem_resposta(proposta)
+    assert texto.startswith("Como não tive resposta, não abri o chamado")
+    assert "golpe" not in texto
+
+
 # --- Tempo da IA no log (SQUAD1-163) ------------------------------------------------------
 
 
