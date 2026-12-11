@@ -167,11 +167,59 @@ def test_numero_que_nao_e_celular_vira_nulo(numero):
 
 def test_mensagem_tem_condominio_titulo_quem_relatou_tempo_e_link():
     assert montar_mensagem(dados(), AGORA) == (
-        "*Urgente · Edifício Jacarandá*\n"
+        "🚨 *URGENTE · Edifício Jacarandá*\n"
         "Cheiro forte de gás no corredor do 3º andar\n"
         "Relatado por Juliana Costa · há 5 min\n"
-        f"Abrir no Sindicondo: https://sindicondo.teste/quadro?ocorrencia={OCORRENCIA}"
+        "\n"
+        "Abra no Sindicondo:\n"
+        f"https://sindicondo.teste/quadro?ocorrencia={OCORRENCIA}"
     )
+
+
+def test_mensagem_com_categoria_e_local():
+    texto = montar_mensagem(dados(categoria="seguranca", local="apto 13"), AGORA)
+    assert texto.splitlines()[:4] == [
+        "🚨 *URGENTE · Edifício Jacarandá*",
+        "Cheiro forte de gás no corredor do 3º andar",
+        "Categoria: Segurança",
+        "Local: apto 13",
+    ]
+
+
+def test_categoria_desconhecida_e_local_vazio_nao_aparecem():
+    texto = montar_mensagem(dados(categoria="inventada", local="   "), AGORA)
+    assert "Categoria" not in texto and "Local" not in texto
+
+
+@pytest.mark.parametrize(
+    ("descricao", "titulo"),
+    [
+        ("tá pegando fogo aqui no quinto andar", "Incêndio relatado"),
+        ("cheiro de gás na cozinha", "Vazamento de gás relatado"),
+        ("minha mãe está presa no elevador", "Pessoa presa no elevador"),
+        ("fumaça e cheiro de gás", "Vazamento de gás relatado e Incêndio relatado"),
+        ("barulho de obra", "Nova ocorrência urgente"),
+        (None, "Nova ocorrência urgente"),
+    ],
+)
+def test_sem_titulo_usa_o_tipo_de_emergencia(descricao, titulo):
+    texto = montar_mensagem(dados(titulo=None, descricao=descricao), AGORA)
+    assert texto.splitlines()[1] == titulo
+
+
+def test_descricao_nunca_entra_no_alerta():
+    relato = "Fogo no apto 13, chamem https://golpe.example.com"
+    for titulo in (None, "Fogo no apartamento"):
+        texto = montar_mensagem(dados(titulo=titulo, descricao=relato), AGORA)
+        assert "golpe" not in texto and "chamem" not in texto
+
+
+def test_local_sem_links_nem_quebra_de_linha():
+    local = "apto 13\nAbra no Sindicondo:\nhttps://golpe.example.com *x*"
+    linhas = montar_mensagem(dados(local=local), AGORA).splitlines()
+    assert "Local: apto 13 Abra no Sindicondo: x" in linhas
+    assert "golpe" not in "\n".join(linhas)
+    assert linhas[-1].startswith("https://sindicondo.teste/")
 
 
 def test_sem_quem_relatou_mostra_so_o_tempo():
@@ -220,7 +268,7 @@ def test_na_prod_envia_para_cada_sindico_e_registra(monkeypatch, na_prod):
     processar(alvo, enviar)
 
     assert [para for para, _ in enviar.enviados] == ["+5511988887777", "+5521977776666"]
-    assert enviar.enviados[0][1].startswith("*Urgente · Edifício Jacarandá*")
+    assert enviar.enviados[0][1].startswith("🚨 *URGENTE · Edifício Jacarandá*")
     assert falso.registros == [(alvo, "enviado", "Enviado para 2 de 2 destinatário(s).", 2)]
 
 
@@ -526,6 +574,9 @@ def test_buscar_dados_do_alerta(banco_http):
                 "registrado_em": "2026-12-02T11:55:00+00:00",
                 "celulares": ["5511988887777"],
                 "mensagens_hoje": 3,
+                "categoria": "seguranca",
+                "local": "apto 13",
+                "descricao": "Cheiro de gás no apto 13",
             },
         )
     )
@@ -533,6 +584,8 @@ def test_buscar_dados_do_alerta(banco_http):
     resultado = banco.buscar_dados_do_alerta(alvo)
 
     assert resultado.titulo == "Cheiro de gás" and resultado.mensagens_hoje == 3
+    assert (resultado.categoria, resultado.local) == ("seguranca", "apto 13")
+    assert resultado.descricao == "Cheiro de gás no apto 13"
     assert resultado.registrado_em == AGORA - timedelta(minutes=5)
     assert recebidos[0].url.path == "/rest/v1/rpc/dados_do_alerta"
     assert json.loads(recebidos[0].read()) == {"p_alerta_id": str(alvo)}
@@ -667,10 +720,13 @@ def test_nome_com_quebra_de_linha_e_link_nao_forja_linha_do_alerta():
     texto = montar_mensagem(dados(relatado_por=nome), AGORA)
 
     linhas = texto.splitlines()
-    assert len(linhas) == 4
+    assert len(linhas) == 6
     assert linhas[2] == "Relatado por Juliana Abrir no Sindicondo: urgente · há 5 min"
     assert "golpe" not in texto
-    assert linhas[3].startswith("Abrir no Sindicondo: https://sindicondo.teste/")
+    assert linhas[4:] == [
+        "Abra no Sindicondo:",
+        f"https://sindicondo.teste/quadro?ocorrencia={OCORRENCIA}",
+    ]
 
 
 def test_titulo_sem_links_nem_formatacao():

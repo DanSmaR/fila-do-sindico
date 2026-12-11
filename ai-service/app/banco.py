@@ -236,6 +236,11 @@ class DadosDoAlerta:
     celulares: list[str]
     # Mensagens enviadas hoje por todos os alertas, para o limite diário do sandbox.
     mensagens_hoje: int
+    # SQUAD1-174. Categoria e local aparecem no alerta; a descrição serve só para detectar o tipo
+    # de emergência quando não há título, e nunca entra no texto.
+    categoria: str | None = None
+    local: str | None = None
+    descricao: str | None = None
 
 
 def buscar_dados_do_alerta(alerta_id: UUID) -> DadosDoAlerta | None:
@@ -255,6 +260,9 @@ def buscar_dados_do_alerta(alerta_id: UUID) -> DadosDoAlerta | None:
         registrado_em=datetime.fromisoformat(dados["registrado_em"]),
         celulares=list(dados["celulares"] or []),
         mensagens_hoje=int(dados["mensagens_hoje"]),
+        categoria=dados.get("categoria"),
+        local=dados.get("local"),
+        descricao=dados.get("descricao"),
     )
 
 
