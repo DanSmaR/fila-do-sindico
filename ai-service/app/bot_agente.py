@@ -32,7 +32,7 @@ import logging
 import os
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from uuid import UUID
 
 # O Pydantic AI imprime um banner no primeiro uso de um modelo; no log do Render é só ruído.
@@ -1133,7 +1133,55 @@ async def _responder(
             # A conversa ficou ligada ao chamado; a próxima mensagem começa outra.
             conversa.conversa_id = None
 
-    return Resposta(texto, depois_de_enviar)
+    aviso = None
+    if conversa.proposta is not None and not deps.abriu_chamado:
+        aviso = _aviso_sem_resposta(celular, conversa, conversa.proposta)
+    return Resposta(texto, depois_de_enviar, aviso)
+
+
+def texto_do_aviso_sem_resposta(proposta: "Proposta") -> str:
+    """Aviso fixo, sem a Gemini (SQUAD1-167). O resumo passa pelo filtro da resposta."""
+    resumo = filtrar_resposta(proposta.descricao.strip().rstrip(".")).replace("\n", " ")
+    if resumo:
+        return (
+            f'Como não tive resposta, não abri o chamado "{resumo}". '
+            "Se quiser abrir, é só me escrever de novo."
+        )
+    return "Como não tive resposta, não abri o chamado. Se quiser abrir, é só me escrever de novo."
+
+
+def _aviso_sem_resposta(celular: str, conversa: "Conversa", proposta: "Proposta"):
+    """O que o ritmo chama se a pessoa não responder à confirmação (SQUAD1-167)."""
+
+    async def avisar() -> Resposta | None:
+        if conversa.proposta is not proposta:
+            return None  # a pessoa respondeu, desistiu ou o chamado foi aberto
+        if not settings.whatsapp_bot_ligado:
+            return None
+        if not travas.limites.reservar_resposta(time.monotonic()):
+            # Teto geral do bot (SQUAD1-148): o aviso não fura o teto.
+            logger.warning("WhatsApp: teto geral atingido, aviso de chamado não aberto não saiu")
+            return None
+        # Junto com o aviso, o rascunho é apagado: um "pode" atrasado não abre nada.
+        conversa.proposta = None
+        texto = texto_do_aviso_sem_resposta(proposta)
+        _anotar_no_historico(conversa, texto)
+
+        async def depois_de_enviar() -> None:
+            conversa.conversa_id = await _gravar_mensagem(
+                celular, "saida", texto, conversa.conversa_id
+            )
+
+        return Resposta(texto, depois_de_enviar)
+
+    return avisar
+
+
+def _anotar_no_historico(conversa: "Conversa", texto: str) -> None:
+    """Junta o aviso à última resposta do bot no histórico, para a IA saber que ele saiu."""
+    if conversa.historico and isinstance(conversa.historico[-1], ModelResponse):
+        ultima = conversa.historico[-1]
+        conversa.historico[-1] = replace(ultima, parts=[*ultima.parts, TextPart(texto)])
 
 
 def _texto_desligado(mensagens: list[str]) -> str:

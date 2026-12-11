@@ -313,6 +313,124 @@ def test_ritmo_corta_cada_mensagem_e_guarda_as_20_ultimas():
     assert mensagens[-1] == "agora tem fumaça"
 
 
+# --- Aviso de chamado não aberto (SQUAD1-167) ---------------------------------------------
+
+
+def _ritmo_com_aviso(
+    eventos: list[str], *, aviso: str | None = "Não abri o chamado.", envio_ligado: bool = True
+) -> Ritmo:
+    async def avisar() -> Resposta | None:
+        eventos.append("avisar")
+        if aviso is None:
+            return None
+
+        async def depois() -> None:
+            eventos.append("gravou aviso")
+
+        return Resposta(aviso, depois)
+
+    async def responder(celular: str, mensagens: list[str]) -> Resposta:
+        return Resposta("Posso abrir o chamado?", aviso_sem_resposta=avisar)
+
+    def enviar(para: str, texto: str) -> None:
+        eventos.append(f"enviou: {texto}")
+
+    return Ritmo(
+        espera=lambda: 0,
+        responder=responder,
+        enviar=enviar,
+        envio_ligado=lambda: envio_ligado,
+        agora=lambda: AGORA,
+        espera_do_aviso=lambda: 0.05,
+    )
+
+
+def test_aviso_sai_depois_do_tempo_sem_resposta():
+    eventos: list[str] = []
+
+    async def cenario():
+        ritmo = _ritmo_com_aviso(eventos)
+        ritmo.receber(CELULAR, "vazamento na garagem", "M1", AGORA)
+        await ritmo.aguardar()
+        assert eventos == ["enviou: Posso abrir o chamado?"]
+        await ritmo.aguardar_avisos()
+
+    asyncio.run(cenario())
+    assert eventos == [
+        "enviou: Posso abrir o chamado?",
+        "avisar",
+        "enviou: Não abri o chamado.",
+        "gravou aviso",
+    ]
+
+
+def test_mensagem_nova_cancela_o_aviso():
+    eventos: list[str] = []
+
+    async def cenario():
+        ritmo = _ritmo_com_aviso(eventos)
+        ritmo.receber(CELULAR, "vazamento na garagem", "M1", AGORA)
+        await ritmo.aguardar()
+        await asyncio.sleep(0.02)
+        ritmo._responder = sem_resposta_async
+        ritmo.receber(CELULAR, "pode", "M2", AGORA)
+        await ritmo.aguardar()
+        await asyncio.sleep(0.08)
+        await ritmo.aguardar_avisos()
+
+    asyncio.run(cenario())
+    assert "avisar" not in eventos
+
+
+async def sem_resposta_async(celular: str, mensagens: list[str]) -> None:
+    return None
+
+
+def test_mensagem_de_outro_celular_nao_cancela_o_aviso():
+    eventos: list[str] = []
+
+    async def cenario():
+        ritmo = _ritmo_com_aviso(eventos)
+        ritmo.receber(CELULAR, "vazamento na garagem", "M1", AGORA)
+        await ritmo.aguardar()
+        ritmo._responder = sem_resposta_async
+        ritmo.receber(OUTRO, "oi", "M2", AGORA)
+        await ritmo.aguardar()
+        await ritmo.aguardar_avisos()
+
+    asyncio.run(cenario())
+    assert "enviou: Não abri o chamado." in eventos
+
+
+def test_sem_aviso_a_mandar_nada_sai():
+    eventos: list[str] = []
+
+    async def cenario():
+        ritmo = _ritmo_com_aviso(eventos, aviso=None)
+        ritmo.receber(CELULAR, "vazamento", "M1", AGORA)
+        await ritmo.aguardar()
+        await ritmo.aguardar_avisos()
+
+    asyncio.run(cenario())
+    assert eventos == ["enviou: Posso abrir o chamado?", "avisar"]
+
+
+def test_aviso_fora_da_prod_fica_no_log(caplog):
+    eventos: list[str] = []
+
+    async def cenario():
+        ritmo = _ritmo_com_aviso(eventos, envio_ligado=False)
+        ritmo.receber(CELULAR, "vazamento", "M1", AGORA)
+        await ritmo.aguardar()
+        await ritmo.aguardar_avisos()
+
+    with caplog.at_level(logging.INFO):
+        asyncio.run(cenario())
+    assert eventos == ["avisar", "gravou aviso"]
+    assert "aviso de chamado não aberto simulado" in caplog.text
+    assert "99998888" not in caplog.text
+
+
 # --- "Digitando…" enquanto a IA responde (SQUAD1-163) ---------------------------------------
 
 

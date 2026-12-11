@@ -1311,6 +1311,100 @@ def test_instrucoes_pedem_foto_junto_com_a_confirmacao():
     assert "vai junto no chamado" in texto
 
 
+# --- Aviso de chamado não aberto (SQUAD1-167) ---------------------------------------------
+
+
+def _avisar(resposta):
+    assert resposta.aviso_sem_resposta is not None
+    return asyncio.run(resposta.aviso_sem_resposta())
+
+
+def test_rascunho_esperando_confirmacao_agenda_o_aviso(banco):
+    roteiro = Roteiro(([PROPOR], "Abro o chamado da água caindo na garagem, vaga 12?"))
+    resposta = responder(roteiro, "água caindo do teto da garagem, perto da vaga 12")
+    enviar(resposta)
+    aviso = _avisar(resposta)
+    assert aviso.texto == (
+        'Como não tive resposta, não abri o chamado "Água caindo do teto da garagem". '
+        "Se quiser abrir, é só me escrever de novo."
+    )
+    conversa = bot_agente._conversas[CELULAR]
+    # O rascunho some junto: um "pode" atrasado não abre nada.
+    assert conversa.proposta is None
+    # O histórico mostra à IA que o aviso saiu.
+    assert conversa.historico[-1].parts[-1].content == aviso.texto
+    asyncio.run(aviso.depois_de_enviar())
+    assert banco.mensagens[-1][:2] == ("saida", aviso.texto)
+
+
+def test_pode_depois_do_aviso_nao_abre(banco):
+    roteiro = Roteiro(
+        ([PROPOR], "Abro o chamado da água caindo na garagem, vaga 12?"),
+        ([CONFIRMAR], "..."),
+    )
+    resposta = responder(roteiro, "água caindo do teto da garagem, perto da vaga 12")
+    enviar(resposta)
+    enviar(_avisar(resposta))
+    enviar(responder(roteiro, "pode", agora=1700.0))
+    assert banco.chamados == []
+
+
+def test_sem_rascunho_nao_ha_aviso(banco):
+    roteiro = Roteiro(([], "Oi, Ana! O que houve?"))
+    assert responder(roteiro, "oi").aviso_sem_resposta is None
+
+
+def test_chamado_aberto_nao_tem_aviso(banco):
+    roteiro = Roteiro(
+        ([PROPOR], "Abro o chamado da água caindo na garagem, vaga 12?"),
+        ([CONFIRMAR], "Pronto, chamado 128 aberto: http://app.teste/minhas-ocorrencias"),
+    )
+    primeira = responder(roteiro, "água caindo do teto da garagem, perto da vaga 12")
+    enviar(primeira)
+    segunda = responder(roteiro, "pode", agora=1100.0)
+    enviar(segunda)
+    assert segunda.aviso_sem_resposta is None
+    # O aviso da primeira resposta, se ainda rodasse, não manda nada.
+    assert asyncio.run(primeira.aviso_sem_resposta()) is None
+
+
+def test_aviso_vale_so_para_o_mesmo_rascunho(banco):
+    roteiro = Roteiro(
+        ([PROPOR], "Abro o chamado da água caindo na garagem, vaga 12?"),
+        ([PROPOR], "Abro com o local corrigido?"),
+    )
+    primeira = responder(roteiro, "água caindo do teto da garagem, perto da vaga 12")
+    enviar(primeira)
+    segunda = responder(roteiro, "na verdade é perto da vaga 13", agora=1100.0)
+    enviar(segunda)
+    assert asyncio.run(primeira.aviso_sem_resposta()) is None
+    assert segunda.aviso_sem_resposta is not None
+
+
+def test_aviso_respeita_o_botao_de_desligar(banco, monkeypatch):
+    roteiro = Roteiro(([PROPOR], "Abro o chamado?"))
+    resposta = responder(roteiro, "água caindo do teto da garagem, perto da vaga 12")
+    monkeypatch.setattr(bot_agente.settings, "whatsapp_bot_ligado", False)
+    assert _avisar(resposta) is None
+    assert bot_agente._conversas[CELULAR].proposta is not None
+
+
+def test_aviso_nao_fura_o_teto_geral(banco, monkeypatch):
+    roteiro = Roteiro(([PROPOR], "Abro o chamado?"))
+    resposta = responder(roteiro, "água caindo do teto da garagem, perto da vaga 12")
+    monkeypatch.setattr(bot_agente.travas.limites, "reservar_resposta", lambda agora: False)
+    assert _avisar(resposta) is None
+
+
+def test_resumo_do_aviso_passa_pelo_filtro_de_links():
+    proposta = bot_agente.Proposta(
+        "Vazamento, veja golpe.example.com/premio", "garagem", None, None, 1
+    )
+    texto = bot_agente.texto_do_aviso_sem_resposta(proposta)
+    assert texto.startswith("Como não tive resposta, não abri o chamado")
+    assert "golpe" not in texto
+
+
 # --- Tempo da IA no log (SQUAD1-163) ------------------------------------------------------
 
 
