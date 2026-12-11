@@ -1,6 +1,8 @@
 import { CircleCheck, CircleX, Clock } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { Paginacao } from '../components/Paginacao'
 import { aprovarEmLote } from '../lib/aprovacaoEmLote'
+import { lerTudo, paginar } from '../lib/paginacao'
 import { supabase } from '../lib/supabase'
 import { LIMITE_MOTIVO } from '../lib/validacao'
 import { dataCompleta, tempoRelativo } from '../lib/tempo'
@@ -30,15 +32,21 @@ function tratarMensagemErro(error: { code?: string; message: string }, padrao: s
 }
 
 // O RLS (solicitacoes_vinculo_ler_proprio_gestor_ou_admin) já devolve apenas as solicitações
-// dos condomínios em que o gestor possui vínculo ativo.
+// dos condomínios em que o gestor possui vínculo ativo. Lidas em blocos (SQUAD1-171): o
+// Supabase corta em 1000 linhas.
 function buscarSolicitacoes() {
-  return supabase
-    .from('solicitacoes_vinculo')
-    .select(
-      'id, bloco_solicitado, unidade_solicitada, created_at, solicitante:profiles!solicitante_id(nome), condominio:condominios(nome)',
-    )
-    .eq('status', 'pendente')
-    .order('created_at', { ascending: true })
+  return lerTudo((inicio, fim) =>
+    supabase
+      .from('solicitacoes_vinculo')
+      .select(
+        'id, bloco_solicitado, unidade_solicitada, created_at, solicitante:profiles!solicitante_id(nome), condominio:condominios(nome)',
+      )
+      .eq('status', 'pendente')
+      .order('created_at', { ascending: true })
+      .order('id')
+      .range(inicio, fim)
+      .returns<SolicitacaoVinculo[]>(),
+  )
 }
 
 // Mesma função do banco da aprovação individual. Devolve a mensagem para o gestor, ou null.
@@ -67,6 +75,8 @@ export function CadastrosPendentes() {
   const [itens, setItens] = useState<SolicitacaoVinculo[]>([])
   const [carregando, setCarregando] = useState(true)
   const [erroLista, setErroLista] = useState<string | null>(null)
+  // 10 por página (SQUAD1-171), das mais antigas para as mais novas.
+  const [pagina, setPagina] = useState(1)
 
   const [processandoId, setProcessandoId] = useState<string | null>(null)
   const [acaoTipo, setAcaoTipo] = useState<'aprovar' | 'recusar' | null>(null)
@@ -109,7 +119,7 @@ export function CadastrosPendentes() {
         setErroLista('Não foi possível carregar os cadastros pendentes.')
       } else {
         setErroLista(null)
-        setItens((data as unknown as SolicitacaoVinculo[]) ?? [])
+        setItens(data)
       }
       setCarregando(false)
     })
@@ -191,11 +201,23 @@ export function CadastrosPendentes() {
     })
   }
 
-  const todosSelecionados = itens.length > 0 && itens.every((s) => selecionados.has(s.id))
+  const atual = paginar(itens, pagina)
+
+  // "Selecionar todos" marca só os da página aberta (decisão da Riane, SQUAD1-171): o gestor
+  // não aprova sem querer um cadastro que não viu. O que já foi marcado em outra página fica.
+  const todosSelecionados =
+    atual.itens.length > 0 && atual.itens.every((s) => selecionados.has(s.id))
 
   function alternarTodos() {
     setConfirmandoLote(false)
-    setSelecionados(todosSelecionados ? new Set() : new Set(itens.map((s) => s.id)))
+    setSelecionados((atuais) => {
+      const novos = new Set(atuais)
+      for (const s of atual.itens) {
+        if (todosSelecionados) novos.delete(s.id)
+        else novos.add(s.id)
+      }
+      return novos
+    })
   }
 
   function iniciarRecusa(solicitacaoId: string) {
@@ -291,7 +313,7 @@ export function CadastrosPendentes() {
                 disabled={ocupado}
                 onChange={alternarTodos}
               />
-              Selecionar todos
+              {atual.totalPaginas > 1 ? 'Selecionar todos desta página' : 'Selecionar todos'}
             </label>
             {confirmandoLote ? (
               <div className="cadastros-confirmacao" role="group" aria-label="Confirmar aprovação">
@@ -329,7 +351,7 @@ export function CadastrosPendentes() {
           </div>
 
           <ul className="cadastros-lista">
-            {itens.map((s) => {
+            {atual.itens.map((s) => {
               const estaProcessando = processandoId === s.id
               const emRecusa = recusandoId === s.id
               const nomeMorador = s.solicitante?.nome ?? 'Morador'
@@ -435,6 +457,15 @@ export function CadastrosPendentes() {
               )
             })}
           </ul>
+          <Paginacao
+            pagina={atual.pagina}
+            totalPaginas={atual.totalPaginas}
+            rotulo="Páginas dos cadastros pendentes"
+            aoMudar={(nova) => {
+              setConfirmandoLote(false)
+              setPagina(nova)
+            }}
+          />
         </div>
       )}
     </section>
