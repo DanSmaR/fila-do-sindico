@@ -347,3 +347,35 @@ def registrar_aviso_morador(aviso_id: UUID, situacao: str, detalhe: str, mensage
             },
         )
         resposta.raise_for_status()
+
+
+# --- Resumo da ocorrência (S4.3, SQUAD1-169) ----------------------------------
+
+
+def buscar_dados_do_resumo(ocorrencia_id: UUID) -> dict | None:
+    """Relatos e conversas da ocorrência, ou do grupo dela, pela função dados_do_resumo."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/dados_do_resumo", json={"p_ocorrencia_id": str(ocorrencia_id)}
+        )
+        resposta.raise_for_status()
+        dados = resposta.json()
+    return dados or None
+
+
+def gravar_resumo(ocorrencia_id: UUID, condominio_id: UUID, texto: str, modelo_versao: str) -> None:
+    """Grava ou substitui o resumo. Só a chave de serviço escreve em resumos_ocorrencia."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/resumos_ocorrencia",
+            params={"on_conflict": "ocorrencia_id"},
+            headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
+            json={
+                "ocorrencia_id": str(ocorrencia_id),
+                "condominio_id": str(condominio_id),
+                "texto": texto,
+                "modelo_versao": modelo_versao,
+                "gerado_em": datetime.now(UTC).isoformat(),
+            },
+        )
+        resposta.raise_for_status()

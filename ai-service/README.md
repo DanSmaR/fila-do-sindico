@@ -143,6 +143,20 @@ Regras em `docs/decisoes/2026-12-02-squad1-116-embeddings.md`.
   Sem `LLM_API_KEY`, nada é gerado.
 - Lê o texto por `dados_do_embedding` e grava por `gravar_embedding_ocorrencia`; a tabela, a gravação e a busca são da SQUAD1-108.
 
+### Resumo da ocorrência
+
+S4.3 (SQUAD1-169), regras 1 a 7. Regras em `docs/decisoes/2026-12-10-squad1-169-resumo-da-ocorrencia.md`.
+
+- **Ao registrar:** depois da classificação, da sugestão e do embedding, uma chamada à Gemini (separada da do título) escreve o resumo e grava em `resumos_ocorrencia`.
+- **Ao mudar:** os gatilhos do banco chamam `POST /resumo` com `{id}` (mesmo segredo do `/webhook`, **202**) quando o bot complementa o chamado ou a síndica junta ou tira relatos.
+  Num grupo, o resumo é da principal e considera todos os relatos.
+- **Entrada:** `dados_do_resumo` (local, relato, quando chegou e a conversa do WhatsApp, sem nome, celular, origem nem prioridade).
+- **Saída:** até 500 caracteres, sem telefone, e-mail nem aspas (`app/resumo.py`).
+- **Limites:** o banco avisa no máximo 1 vez por minuto por ocorrência; aqui, no máximo 10 resumos por hora por ocorrência e 30 no total; se nada mudou desde o último, não chama a Gemini.
+- **Falha:** fica no log e continua o resumo anterior (ou nenhum: a janela mostra as mensagens abertas).
+  Sem `LLM_API_KEY`, nada é gerado.
+- Modelo `LLM_MODELO_RESUMO` (padrão `gemini-3.5-flash-lite`), tempo limite `LLM_TIMEOUT_RESUMO_SEGUNDOS` (20).
+
 ### Recebimento do WhatsApp (Evolution API)
 
 Rota `POST /whatsapp` que prepara o recebimento de mensagens para a S4.1 (`SQUAD1-102`, usando Evolution API conforme `SQUAD1-146`).

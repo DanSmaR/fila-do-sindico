@@ -21,6 +21,7 @@ from app import banco
 from app.classifier import classificar
 from app.config import settings
 from app.embedding import atualizar_sem_derrubar
+from app.resumo import gerar_sem_derrubar as resumir_sem_derrubar
 from app.schemas import OcorrenciaEntrada
 from app.sugestao import sugerir_e_gravar
 
@@ -83,6 +84,8 @@ def classificar_e_gravar(ocorrencia_id: UUID) -> None:
         logger.exception("Falha ao sugerir funcionário para a ocorrência %s.", ocorrencia_id)
     # O embedding (SQUAD1-116) também falha sozinho.
     atualizar_sem_derrubar(ocorrencia_id)
+    # O resumo (SQUAD1-169) também.
+    resumir_sem_derrubar(ocorrencia_id)
 
 
 @router.post(
@@ -105,4 +108,17 @@ def receber_aviso(aviso: AvisoOcorrencia, tarefas: BackgroundTasks) -> Response:
 def receber_conclusao(aviso: AvisoOcorrencia, tarefas: BackgroundTasks) -> Response:
     """Aviso do gatilho embedding_ao_concluir (SQUAD1-116). Só o id do corpo é usado."""
     tarefas.add_task(atualizar_sem_derrubar, aviso.id)
+    return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.post(
+    "/resumo",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_class=Response,
+    dependencies=[Depends(conferir_segredo)],
+)
+def receber_pedido_de_resumo(aviso: AvisoOcorrencia, tarefas: BackgroundTasks) -> Response:
+    """Aviso dos gatilhos resumo_ao_mudar_relato e resumo_ao_mudar_grupo (SQUAD1-169): o bot
+    complementou o chamado ou a síndica juntou ou tirou relatos. Só o id do corpo é usado."""
+    tarefas.add_task(resumir_sem_derrubar, aviso.id)
     return Response(status_code=status.HTTP_202_ACCEPTED)

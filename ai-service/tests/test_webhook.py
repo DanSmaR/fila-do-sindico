@@ -317,3 +317,35 @@ def test_sem_url_do_supabase_nao_chama_o_banco(monkeypatch):
     monkeypatch.setattr(settings, "supabase_url", "")
     with pytest.raises(banco.BancoNaoConfigurado, match="SUPABASE_URL"):
         banco.buscar_ocorrencia(uuid4())
+
+
+# --- Resumo da ocorrência (SQUAD1-169) ---------------------------------------
+
+
+def test_pedido_de_resumo_exige_o_segredo(monkeypatch):
+    pedidos = []
+    monkeypatch.setattr(webhook, "resumir_sem_derrubar", pedidos.append)
+    resposta = client.post("/resumo", json={"id": str(uuid4())}, headers={"X-Webhook-Secret": "x"})
+    assert resposta.status_code == 401
+    assert pedidos == []
+
+
+def test_pedido_de_resumo_responde_202_e_refaz(monkeypatch):
+    pedidos = []
+    monkeypatch.setattr(webhook, "resumir_sem_derrubar", pedidos.append)
+    ocorrencia_id = uuid4()
+    resposta = client.post(
+        "/resumo", json={"id": str(ocorrencia_id)}, headers={"X-Webhook-Secret": SEGREDO}
+    )
+    assert resposta.status_code == 202
+    assert pedidos == [ocorrencia_id]
+
+
+def test_depois_da_classificacao_escreve_o_resumo(monkeypatch):
+    instalar_banco(monkeypatch, ocorrencia("Cheiro de gás no corredor"))
+    monkeypatch.setattr(webhook, "atualizar_sem_derrubar", lambda _id: None)
+    pedidos = []
+    monkeypatch.setattr(webhook, "resumir_sem_derrubar", pedidos.append)
+    ocorrencia_id = uuid4()
+    avisar(ocorrencia_id)
+    assert pedidos == [ocorrencia_id]
