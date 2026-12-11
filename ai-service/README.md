@@ -196,7 +196,7 @@ Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
    Emergência (gás, fogo, fumaça, pessoa presa) de morador aprovado é registrada depois de a orientação sair; se a IA orientou e não registrou, o código registra.
    Se a IA falhar, emergência recebe a orientação fixa da regra 15; o resto recebe o aviso com o link do app.
    Regras em `docs/decisoes/2026-12-08-squad1-141-agente-do-bot.md`.
-   As travas (`SQUAD1-148`) ficam em `app/bot_travas.py`: 10 mensagens por minuto e 100 por dia por número, teto geral de 10 respostas por minuto e 300 por dia (a emergência nova de morador aprovado fura o teto), 1 texto por hora para número sem cadastro, 6 chamadas da Gemini por minuto, 1 emergência por hora, até 1.000 caracteres por mensagem, filtro de links de fora, prioridade e prazo, números permitidos fora da prod e o botão de desligar.
+   As travas (`SQUAD1-148`) ficam em `app/bot_travas.py`: 10 mensagens por minuto e 100 por dia por número, teto geral de 10 respostas por minuto e 300 por dia (a emergência nova de morador aprovado fura o teto), 1 texto por hora para número sem cadastro, 12 chamadas da Gemini por minuto, 1 emergência por hora, até 1.000 caracteres por mensagem, filtro de links de fora, prioridade e prazo, números permitidos fora da prod e o botão de desligar.
    Regras em `docs/decisoes/2026-12-08-squad1-148-travas-do-bot.md`.
    O local do chamado vai sem espaços sobrando e com até 200 caracteres, o mesmo limite do app e do banco (`SQUAD1-172`); se passar, a ferramenta recusa e a IA tenta de novo com um local mais curto.
 8. Antes de qualquer demo, chame `GET /health` para acordar o serviço no plano Free do Render.
