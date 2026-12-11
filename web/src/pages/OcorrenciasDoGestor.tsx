@@ -2,8 +2,10 @@ import { Clock, Layers, User, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { Paginacao } from '../components/Paginacao'
 import { escolherPrincipal, motivoParaNaoSelecionar, relatosPorPrincipal } from '../lib/agrupamento'
 import { filtrarFila, TODOS } from '../lib/filtroFila'
+import { lerTudo, paginaDoItem, paginar } from '../lib/paginacao'
 import { ROTULO_URGENCIA, URGENCIAS, type Urgencia } from '../lib/prioridade'
 import {
   mensagemDeErroDelegacao,
@@ -72,40 +74,57 @@ type Conclusao = {
   profiles: { nome: string } | null
 }
 
+// Todas as listas do quadro são lidas em blocos (lerTudo): o Supabase corta em 1000 linhas.
 function buscarDelegacoes() {
-  return supabase
-    .from('delegacoes')
-    .select('ocorrencia_id, funcionario_id, situacao, comentario, concluida_em, funcionarios(nome, funcao)')
-    .in('situacao', ['ativa', 'concluida'])
-    .returns<Delegacao[]>()
+  return lerTudo((inicio, fim) =>
+    supabase
+      .from('delegacoes')
+      .select('ocorrencia_id, funcionario_id, situacao, comentario, concluida_em, funcionarios(nome, funcao)')
+      .in('situacao', ['ativa', 'concluida'])
+      .order('id')
+      .range(inicio, fim)
+      .returns<Delegacao[]>(),
+  )
 }
 
 // Quando cada ocorrência foi concluída, pelo histórico de status. Serve para não mostrar o
 // comentário de uma conclusão antiga, se a ocorrência foi reaberta e o gestor concluiu de novo.
 function buscarConclusoes() {
-  return supabase
-    .from('historico_status')
-    .select('ocorrencia_id, created_at, profiles(nome)')
-    .eq('status_novo', 'concluido')
-    .returns<Conclusao[]>()
+  return lerTudo((inicio, fim) =>
+    supabase
+      .from('historico_status')
+      .select('ocorrencia_id, created_at, profiles(nome)')
+      .eq('status_novo', 'concluido')
+      .order('id')
+      .range(inicio, fim)
+      .returns<Conclusao[]>(),
+  )
 }
 
 // Sugestões de funcionário gravadas pela IA para ocorrências em Novo (SQUAD1-110 / SQUAD1-120).
 function buscarSugestoes() {
-  return supabase
-    .from('sugestoes_funcionario')
-    .select(
-      'id, ocorrencia_id, funcionario_id, motivo, created_at, funcionarios(id, nome, funcao, celular, ativo)',
-    )
-    .returns<SugestaoLinha[]>()
+  return lerTudo((inicio, fim) =>
+    supabase
+      .from('sugestoes_funcionario')
+      .select(
+        'id, ocorrencia_id, funcionario_id, motivo, created_at, funcionarios(id, nome, funcao, celular, ativo)',
+      )
+      .order('id')
+      .range(inicio, fim)
+      .returns<SugestaoLinha[]>(),
+  )
 }
 
 // Síndico responsável ("Eu cuido") em Em andamento e Concluído (SQUAD1-110 / SQUAD1-121).
 function buscarResponsaveisGestor() {
-  return supabase
-    .from('responsaveis_gestor')
-    .select('ocorrencia_id, gestor_id, profiles(nome)')
-    .returns<ResponsavelGestorLinha[]>()
+  return lerTudo((inicio, fim) =>
+    supabase
+      .from('responsaveis_gestor')
+      .select('ocorrencia_id, gestor_id, profiles(nome)')
+      .order('ocorrencia_id')
+      .range(inicio, fim)
+      .returns<ResponsavelGestorLinha[]>(),
+  )
 }
 
 // Uma ocorrência tem no máximo uma delegação ativa. O comentário só vale se a conclusão mais
@@ -144,6 +163,13 @@ const ROTULO_STATUS: Record<Status, string> = {
 // Ordem das colunas no quadro.
 const COLUNAS: Status[] = ['novo', 'em_andamento', 'delegado', 'concluido']
 
+const PRIMEIRAS_PAGINAS: Record<Status, number> = {
+  novo: 1,
+  em_andamento: 1,
+  delegado: 1,
+  concluido: 1,
+}
+
 // Novo, Em andamento e Delegado: mais urgentes primeiro; a ocorrência que a IA ainda não
 // classificou vem depois das classificadas. Empate: a mais antiga primeiro.
 // Concluído: as concluídas mais recentemente primeiro (decisão da Riane, docs/decisoes/2026-11-24-squad1-61-quadro-em-colunas.md).
@@ -164,7 +190,15 @@ function ordemNaColuna(a: Ocorrencia, b: Ocorrencia): number {
 // ativo, já das mais novas para as mais antigas. A urgência não vem de .from('ocorrencias'):
 // essa coluna é fechada para o morador, e permissão por coluna vale para todo usuário logado.
 function buscarOcorrencias() {
-  return supabase.rpc('listar_ocorrencias_gestor')
+  return lerTudo((inicio, fim) =>
+    supabase
+      .rpc('listar_ocorrencias_gestor')
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(inicio, fim)
+      // Sem tipos gerados, o supabase-js não sabe o formato que a função devolve.
+      .then(({ data, error }) => ({ data: data as Ocorrencia[] | null, error })),
+  )
 }
 
 // Motivo da prioridade (SQUAD1-64): a frase da IA (classificacoes_ia) e a última decisão do
@@ -179,16 +213,24 @@ type Decisao = {
 
 function buscarMotivos() {
   return Promise.all([
-    supabase
-      .from('classificacoes_ia')
-      .select('ocorrencia_id, justificativa, created_at')
-      .eq('status_processamento', 'sucesso')
-      .returns<Classificacao[]>(),
-    supabase
-      .from('decisoes')
-      .select('ocorrencia_id, autor_id, justificativa, created_at')
-      .eq('acao', 'definir_prioridade')
-      .returns<Decisao[]>(),
+    lerTudo((inicio, fim) =>
+      supabase
+        .from('classificacoes_ia')
+        .select('ocorrencia_id, justificativa, created_at')
+        .eq('status_processamento', 'sucesso')
+        .order('id')
+        .range(inicio, fim)
+        .returns<Classificacao[]>(),
+    ),
+    lerTudo((inicio, fim) =>
+      supabase
+        .from('decisoes')
+        .select('ocorrencia_id, autor_id, justificativa, created_at')
+        .eq('acao', 'definir_prioridade')
+        .order('id')
+        .range(inicio, fim)
+        .returns<Decisao[]>(),
+    ),
   ])
 }
 
@@ -229,10 +271,14 @@ function mensagemDoAgrupamento(error: { code?: string; message: string }): strin
 // Grupos de ocorrências (SQUAD1-127): uma linha por relato, com a principal. Só o gestor ativo
 // do condomínio lê (RLS). A fila já vem sem os relatos; aqui é só para a etiqueta "N relatos".
 function buscarGrupos() {
-  return supabase
-    .from('ocorrencias_agrupadas')
-    .select('principal_id')
-    .returns<{ principal_id: string }[]>()
+  return lerTudo((inicio, fim) =>
+    supabase
+      .from('ocorrencias_agrupadas')
+      .select('principal_id')
+      .order('ocorrencia_id')
+      .range(inicio, fim)
+      .returns<{ principal_id: string }[]>(),
+  )
 }
 
 export function OcorrenciasDoGestor() {
@@ -272,6 +318,8 @@ export function OcorrenciasDoGestor() {
   const [erroMotivos, setErroMotivos] = useState(false)
   // No celular o quadro mostra uma coluna por vez (DESIGN.md), escolhida nas abas.
   const [colunaAberta, setColunaAberta] = useState<Status>('novo')
+  // Página de cada coluna (SQUAD1-171): 10 cards por vez, cada coluna com a sua.
+  const [paginas, setPaginas] = useState<Record<Status, number>>(PRIMEIRAS_PAGINAS)
   // Seleção para agrupar (SQUAD1-128).
   const [selecionando, setSelecionando] = useState(false)
   const [selecionadas, setSelecionadas] = useState<string[]>([])
@@ -288,19 +336,22 @@ export function OcorrenciasDoGestor() {
 
   useEffect(() => {
     const consulta = new AbortController()
-    supabase
-      .from('ocorrencias')
-      .select('id, origem, relator:profiles!ocorrencias_relatado_por_fkey(nome)')
-      .abortSignal(consulta.signal)
-      .returns<DadosRelato[]>()
-      .then(({ data, error }) => {
-        if (consulta.signal.aborted) return
-        if (error) {
-          console.error('Erro ao carregar quem relatou as ocorrências', error)
-          return
-        }
-        setDadosRelatos(Object.fromEntries(data.map((relato) => [relato.id, relato])))
-      })
+    lerTudo((inicio, fim) =>
+      supabase
+        .from('ocorrencias')
+        .select('id, origem, relator:profiles!ocorrencias_relatado_por_fkey(nome)')
+        .order('id')
+        .range(inicio, fim)
+        .abortSignal(consulta.signal)
+        .returns<DadosRelato[]>(),
+    ).then(({ data, error }) => {
+      if (consulta.signal.aborted) return
+      if (error) {
+        console.error('Erro ao carregar quem relatou as ocorrências', error)
+        return
+      }
+      setDadosRelatos(Object.fromEntries(data.map((relato) => [relato.id, relato])))
+    })
     return () => consulta.abort()
   }, [versaoGrupos])
 
@@ -316,8 +367,7 @@ export function OcorrenciasDoGestor() {
         console.error('Erro ao carregar as ocorrências', error)
         setErro('Não foi possível carregar as ocorrências.')
       } else {
-        // Sem tipos gerados, o supabase-js não sabe o formato que a função devolve.
-        setItens(data as Ocorrencia[])
+        setItens(data)
       }
       setCarregando(false)
     })
@@ -468,11 +518,18 @@ export function OcorrenciasDoGestor() {
       console.error('Erro ao carregar as ocorrências', lista.error)
       setErro('Ocorrências agrupadas, mas não foi possível atualizar o quadro. Recarregue a página.')
     } else {
-      const novas = lista.data as Ocorrencia[]
+      const novas = lista.data
       setItens(novas)
       const coluna = novas.find((o) => o.id === principalId)?.status ?? 'novo'
       setAgrupado({ id: principalId, coluna })
       setColunaAberta(coluna)
+      const daColuna = filtrarFila(novas, filtroCondominio, filtroPrioridade)
+        .filter((o) => o.status === coluna)
+        .sort(ordemNaColuna)
+      setPaginas((atuais) => ({
+        ...atuais,
+        [coluna]: paginaDoItem(daColuna, (o) => o.id === principalId),
+      }))
     }
     setSelecionando(false)
     setSelecionadas([])
@@ -542,7 +599,7 @@ export function OcorrenciasDoGestor() {
       console.error('Erro ao atualizar a fila após tirar o relato do grupo', erroFila)
       setErro('O relato saiu do grupo. Recarregue a página para atualizar o quadro.')
     } else {
-      setItens(data as Ocorrencia[])
+      setItens(data)
     }
     setVersaoGrupos((v) => v + 1)
     setVersaoAtividade((v) => v + 1)
@@ -772,7 +829,10 @@ export function OcorrenciasDoGestor() {
                 <span className="cartao-meta">Mostrar</span>
                 <select
                   value={filtroCondominio}
-                  onChange={(e) => setFiltroCondominio(e.target.value)}
+                  onChange={(e) => {
+                    setFiltroCondominio(e.target.value)
+                    setPaginas(PRIMEIRAS_PAGINAS)
+                  }}
                 >
                   <option value={TODOS}>Todos os condomínios</option>
                   {condominios.map(([id, nome]) => (
@@ -787,7 +847,10 @@ export function OcorrenciasDoGestor() {
               <span className="cartao-meta">Prioridade</span>
               <select
                 value={filtroPrioridade}
-                onChange={(e) => setFiltroPrioridade(e.target.value as Urgencia | typeof TODOS)}
+                onChange={(e) => {
+                  setFiltroPrioridade(e.target.value as Urgencia | typeof TODOS)
+                  setPaginas(PRIMEIRAS_PAGINAS)
+                }}
               >
                 <option value={TODOS}>Todas as prioridades</option>
                 {URGENCIAS.map((u) => (
@@ -862,7 +925,20 @@ export function OcorrenciasDoGestor() {
                 {porColuna[s].length === 0 ? (
                   <p className="estado-vazio">Nenhuma ocorrência aqui.</p>
                 ) : (
-                  <ul className="quadro-lista">{porColuna[s].map(cartao)}</ul>
+                  (() => {
+                    const pagina = paginar(porColuna[s], paginas[s])
+                    return (
+                      <>
+                        <ul className="quadro-lista">{pagina.itens.map(cartao)}</ul>
+                        <Paginacao
+                          pagina={pagina.pagina}
+                          totalPaginas={pagina.totalPaginas}
+                          rotulo={`Páginas da coluna ${ROTULO_STATUS[s]}`}
+                          aoMudar={(nova) => setPaginas((atuais) => ({ ...atuais, [s]: nova }))}
+                        />
+                      </>
+                    )
+                  })()
                 )}
               </section>
             ))}
