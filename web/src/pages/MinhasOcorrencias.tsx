@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type SubmitEvent } from 'react'
 import { Paginacao } from '../components/Paginacao'
 import { lerTudo, paginar } from '../lib/paginacao'
 import { supabase } from '../lib/supabase'
+import { LIMITE_LOCAL, normalizarEspacos } from '../lib/validacao'
 import { Topo } from './Placeholders'
 import './MinhasOcorrencias.css'
 
@@ -168,8 +169,8 @@ export function MinhasOcorrencias() {
     setEnviando(true)
     // Condomínio, autor e status são definidos pelo banco a partir do cadastro do morador.
     const { error } = await supabase.rpc('registrar_ocorrencia', {
-      p_descricao: descricao,
-      p_local: local,
+      p_descricao: descricao.trim(),
+      p_local: normalizarEspacos(local) || null,
     })
     setEnviando(false)
 
@@ -199,6 +200,7 @@ export function MinhasOcorrencias() {
               Onde fica o problema? <span className="opcional">(opcional)</span>
             </span>
             <input
+              maxLength={LIMITE_LOCAL}
               value={local}
               onChange={(e) => setLocal(e.target.value)}
               placeholder="Ex.: garagem, 3º andar, bloco B"

@@ -24,7 +24,8 @@ npm run build     # checagem de tipos + build
 - `src/App.tsx` — todas as rotas.
 - `src/lib/agrupamento.ts` — regras da seleção para agrupar ocorrências no quadro (quem pode ser marcada, qual fica como principal e a contagem de relatos).
 - `src/lib/aprovacaoEmLote.ts` — aprovação de vários cadastros, um por vez, com as falhas de cada um.
-- `src/lib/cnpj.ts` — máscara e limpeza de CNPJ.
+- `src/lib/cnpj.ts` — máscara e limpeza de CNPJ, com letras e números (`limparCnpj`, `formatarCnpj`).
+- `src/lib/validacao.ts` — limites dos campos de texto (`LIMITE_*`, use no `maxLength`), espaços sobrando (`normalizarEspacos`), nome de pessoa (`validarNomePessoa`) e dígitos verificadores do CNPJ com letras e números (`cnpjValido`). As mesmas regras estão no banco (`SQUAD1-172`).
 - `src/lib/celular.ts` — máscara do celular e conversão para o formato do WhatsApp
   (`5511999998888`, como o banco guarda).
 - `src/lib/paginacao.ts` — leitura em blocos de 1000 (`lerTudo`, passa do corte do Supabase)

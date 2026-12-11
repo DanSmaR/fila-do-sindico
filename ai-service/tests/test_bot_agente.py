@@ -1197,6 +1197,17 @@ def test_trava_sem_cadastro_acima_do_limite_orientacao_uma_vez_por_hora(banco):
     assert sum(1 for r in respostas if r is not None) == 1
 
 
+def test_emergencia_com_local_longo_volta_para_a_ia_antes_de_reservar(banco):
+    """SQUAD1-172: o registro é depois do envio; o local longo é recusado antes, para a IA
+    tentar de novo, e a emergência não fica sem registro."""
+    longa = ("registrar_emergencia", {**EMERGENCIA[1], "local": "a" * 201})
+    roteiro = Roteiro(([longa, EMERGENCIA], "Não acenda luz... Bombeiros 193."))
+    enviar(responder(roteiro, "cheiro forte de gás no corredor"))
+    assert any("no máximo 200" in r for r in roteiro.retornos)
+    assert len(banco.emergencias) == 1
+    assert banco.emergencias[0]["local"] == "corredor"
+
+
 # --- Fotos no chamado (SQUAD1-162) --------------------------------------------
 
 

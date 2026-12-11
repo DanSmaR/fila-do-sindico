@@ -6,6 +6,13 @@ import { CampoCelular } from '../components/CampoCelular'
 import { CamposDeAcesso } from '../components/CamposDeAcesso'
 import { MarcaCaixa } from '../components/MarcaCaixa'
 import { listarCondominios, type CondominioPublico } from '../lib/condominios'
+import {
+  LIMITE_NOME_CONDOMINIO,
+  LIMITE_NOME_PESSOA,
+  LIMITE_UNIDADE,
+  normalizarEspacos,
+  validarNomePessoa,
+} from '../lib/validacao'
 
 // Para a busca ignorar maiúsculas e acentos ("sao joao" encontra "São João").
 function normalizar(texto: string) {
@@ -74,11 +81,14 @@ export function CadastroMorador() {
       setErro('Escolha o seu condomínio.')
       return
     }
-    if (!nome.trim()) {
-      setErro('Informe seu nome.')
+    const nomeLimpo = normalizarEspacos(nome)
+    const erroNome = validarNomePessoa(nomeLimpo)
+    if (erroNome) {
+      setErro(erroNome)
       return
     }
-    if (!unidade.trim()) {
+    const unidadeLimpa = normalizarEspacos(unidade)
+    if (!unidadeLimpa) {
       setErro('Informe sua unidade.')
       return
     }
@@ -92,11 +102,11 @@ export function CadastroMorador() {
     // Nomes combinados com o trigger que cria o perfil e o vínculo pendente. Não mude.
     // O papel e o vínculo de verdade são gravados pelo banco, nunca lidos daqui pelo front.
     const resultado = await criarConta(email, senha, {
-      nome: nome.trim(),
+      nome: nomeLimpo,
       celular,
       tipo_cadastro: 'morador',
       condominio_id: condominioId,
-      unidade: unidade.trim(),
+      unidade: unidadeLimpa,
     })
     setEnviando(false)
 
@@ -154,6 +164,7 @@ export function CadastroMorador() {
                     type="search"
                     aria-label="Buscar condomínio"
                     placeholder="Digite para buscar"
+                    maxLength={LIMITE_NOME_CONDOMINIO}
                     value={busca}
                     onChange={(e) => handleBusca(e.target.value)}
                   />
@@ -186,6 +197,7 @@ export function CadastroMorador() {
               <input
                 required
                 autoComplete="name"
+                maxLength={LIMITE_NOME_PESSOA}
                 value={nome}
                 onChange={(e) => setNome(e.target.value)}
               />
@@ -197,6 +209,7 @@ export function CadastroMorador() {
               <input
                 required
                 placeholder="Ex.: Bloco B, apto 302"
+                maxLength={LIMITE_UNIDADE}
                 value={unidade}
                 onChange={(e) => setUnidade(e.target.value)}
               />

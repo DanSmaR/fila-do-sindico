@@ -4,6 +4,7 @@ import { Paginacao } from '../components/Paginacao'
 import { aprovarEmLote } from '../lib/aprovacaoEmLote'
 import { lerTudo, paginar } from '../lib/paginacao'
 import { supabase } from '../lib/supabase'
+import { LIMITE_MOTIVO } from '../lib/validacao'
 import { dataCompleta, tempoRelativo } from '../lib/tempo'
 import './CadastrosPendentes.css'
 
@@ -424,6 +425,7 @@ export function CadastrosPendentes() {
                         <textarea
                           required
                           disabled={ocupado}
+                          maxLength={LIMITE_MOTIVO}
                           placeholder="Explique o motivo. O morador visualizará esta mensagem."
                           value={motivoRecusa}
                           onChange={(e) => setMotivoRecusa(e.target.value)}

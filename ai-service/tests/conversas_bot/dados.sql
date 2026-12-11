@@ -70,9 +70,9 @@ select pg_temp.criar_conta('00000000-0000-0000-0000-0000000b0700', 'bot.gestora@
   '{"nome":"Gestora Teste do Bot","tipo_cadastro":"gestor","celular":"5511900000600"}');
 
 insert into public.condominios (id, nome, cnpj, criado_por) values
-  ('00000000-0000-0000-0000-0000000c0701', 'Residencial Teste Acácia', '71111111000171',
+  ('00000000-0000-0000-0000-0000000c0701', 'Residencial Teste Acácia', '71111111000113',
    '00000000-0000-0000-0000-0000000b0700'),
-  ('00000000-0000-0000-0000-0000000c0702', 'Edifício Teste Cedro', '72222222000172',
+  ('00000000-0000-0000-0000-0000000c0702', 'Edifício Teste Cedro', '72222222000160',
    '00000000-0000-0000-0000-0000000b0700');
 
 insert into public.vinculos (usuario_id, condominio_id, tipo, aprovado_por) values
