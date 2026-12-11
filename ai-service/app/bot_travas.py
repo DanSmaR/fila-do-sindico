@@ -15,7 +15,7 @@ orientação e o aviso de falha). Aqui ficam as novas, decididas pela Riane em 0
   alerta de urgente não ficar preso na fila do chip. A vaga é reservada antes de responder;
 - emergência nova (a primeira da hora) de morador aprovado fura os tetos: orientação fixa e
   registro;
-- teto de 6 chamadas da Gemini por minuto para o bot, para sobrar cota para a classificação. Antes
+- teto de 12 chamadas da Gemini por minuto para o bot, para sobrar cota para a classificação. Antes
   de cada resposta, são reservadas as chamadas que ela pode usar (o limite de uso);
 - 1 emergência registrada por número por hora, reservada no momento da decisão;
 - o filtro da resposta tira links de fora e frases sobre prioridade, urgência ou prazo.
@@ -38,7 +38,7 @@ TEXTO_FIXO_INTERVALO_SEGUNDOS = 10 * 60
 SEM_CADASTRO_INTERVALO_SEGUNDOS = 60 * 60
 RESPOSTAS_POR_MINUTO = 10
 RESPOSTAS_POR_DIA = 300
-CHAMADAS_DA_IA_POR_MINUTO = 6
+CHAMADAS_DA_IA_POR_MINUTO = 12
 EMERGENCIA_INTERVALO_SEGUNDOS = 60 * 60
 # Teto de números acompanhados, para muitos números não derrubarem o serviço.
 NUMEROS_MAXIMOS = 2000

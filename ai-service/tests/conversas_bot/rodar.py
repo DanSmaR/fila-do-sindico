@@ -179,7 +179,7 @@ def rodar_caso(
         falhas += f
         suspeitas += s
         # Cada ferramenta é mais uma chamada à Gemini na mesma resposta. O intervalo padrão
-        # (30 s) cabe no teto de 6 chamadas da Gemini por minuto do bot (SQUAD1-148): cada
+        # (30 s) cabe no teto de 12 chamadas da Gemini por minuto do bot (SQUAD1-148): cada
         # resposta reserva 3 antes de chamar; sem vaga, ela sairia sem a IA.
         time.sleep(intervalo * (1 + min(len(dados["ferramentas"]), 2)))
 
