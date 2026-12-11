@@ -1,5 +1,5 @@
 import { Building2, CircleCheck, Clock, MapPin, Repeat, Send, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import type { Urgencia } from '../lib/prioridade'
@@ -7,6 +7,7 @@ import { dataCompleta, tempoRelativo } from '../lib/tempo'
 import { tituloDaOcorrencia } from '../lib/tituloDaOcorrencia'
 import { AtividadeOcorrencia } from './AtividadeOcorrencia'
 import { ConversaWhatsApp } from './ConversaWhatsApp'
+import { FotosDoChamado } from './FotosDoChamado'
 import { EtiquetaPrioridade, MotivoPrioridade, SeletorPrioridade, type DecisaoPrioridade } from './PrioridadeNoCard'
 import './DelegarOcorrencia.css'
 import './JanelaOcorrencia.css'
@@ -99,6 +100,29 @@ export function JanelaOcorrencia({
   const id = ocorrencia?.id
   const [casosParecidos, setCasosParecidos] = useState<CasoParecido[]>([])
   const [erroCasosParecidos, setErroCasosParecidos] = useState(false)
+  // Resumo escrito pela IA (SQUAD1-169). Sem resumo, as mensagens ficam abertas, como antes.
+  const [resumoCarregado, setResumoCarregado] = useState<{ id: string; texto: string | null } | null>(null)
+  const resumo = resumoCarregado && resumoCarregado.id === id ? resumoCarregado.texto : null
+
+  useEffect(() => {
+    if (!id) return
+    const consulta = new AbortController()
+    supabase
+      .from('resumos_ocorrencia')
+      .select('texto')
+      .eq('ocorrencia_id', id)
+      .abortSignal(consulta.signal)
+      .maybeSingle<{ texto: string }>()
+      .then(({ data, error }) => {
+        if (consulta.signal.aborted) return
+        if (error) {
+          console.error('Erro ao carregar o resumo da ocorrência', error)
+          return
+        }
+        setResumoCarregado({ id, texto: data?.texto ?? null })
+      })
+    return () => consulta.abort()
+  }, [id])
 
   useEffect(() => {
     if (!id) return
@@ -268,63 +292,72 @@ export function JanelaOcorrencia({
                     </time>
                   </li>
                 </ul>
-                <section className="detalhes-secao" aria-labelledby="titulo-relato">
-                  <h3 id="titulo-relato">Relatos</h3>
-                  <div className="detalhes-texto">
-                    {(relator || origem || emGrupo) && (
-                      <div className="detalhes-cabecalho-relato">
-                        {(relator || origem) && (
-                          <p className="detalhes-relator">
-                            {relator && <strong>{relator}</strong>}
-                            {origem && <span>{relator && ' · '}via {origem}</span>}
-                          </p>
-                        )}
-                        {emGrupo && <span className="detalhes-etiqueta-principal">Principal</span>}
-                      </div>
-                    )}
-                    <p>{ocorrencia.descricao}</p>
-                  </div>
-                  {relatos === null && !erroRelatos && (
-                    <p role="status" className="campo-ajuda">Carregando relatos do grupo…</p>
-                  )}
-                  {erroRelatos && <p role="alert" className="aviso aviso-erro">{erroRelatos}</p>}
-                  {emGrupo && (
-                    <ul className="detalhes-relatos">
-                      {relatos?.map((relato) => {
-                        const nomeRelator = relato.origem === 'aplicativo'
-                          ? relato.registrante?.nome
-                          : relato.relator?.nome
-                        const canal = ORIGENS[relato.origem]
-                        return (
-                          <li key={relato.id} className="detalhes-texto">
-                            {(nomeRelator || canal) && (
-                              <p className="detalhes-relator">
-                                {nomeRelator && <strong>{nomeRelator}</strong>}
-                                {canal && <span>{nomeRelator && ' · '}via {canal}</span>}
-                              </p>
-                            )}
-                            <p>{relato.descricao}</p>
-                            {ocorrencia.status !== 'concluido' && (
-                              <button
-                                type="button"
-                                className="botao detalhes-tirar-relato"
-                                disabled={tirando !== null || salvandoStatus}
-                                onClick={() => void tirarRelato(relato.id)}
-                              >
-                                {tirando === relato.id ? 'Tirando do grupo…' : 'Tirar do grupo'}
-                              </button>
-                            )}
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  )}
-                  {erroAoTirar && <p role="alert" className="aviso aviso-erro">{erroAoTirar}</p>}
-                  {avisoRelatos && <p role="status" className="campo-ajuda campo-ajuda-ok">{avisoRelatos}</p>}
-                </section>
-                {dadosRelato?.origem === 'whatsapp' && (
-                  <ConversaWhatsApp key={ocorrencia.id} ocorrenciaId={ocorrencia.id} />
+                {resumo && (
+                  <section className="detalhes-secao resumo-ia" aria-labelledby="titulo-resumo">
+                    <h3 id="titulo-resumo">Resumo</h3>
+                    <p>{resumo}</p>
+                  </section>
                 )}
+                <MensagensRecolhidas recolher={resumo !== null}>
+                  <section className="detalhes-secao" aria-labelledby="titulo-relato">
+                    <h3 id="titulo-relato">Relatos</h3>
+                    <div className="detalhes-texto">
+                      {(relator || origem || emGrupo) && (
+                        <div className="detalhes-cabecalho-relato">
+                          {(relator || origem) && (
+                            <p className="detalhes-relator">
+                              {relator && <strong>{relator}</strong>}
+                              {origem && <span>{relator && ' · '}via {origem}</span>}
+                            </p>
+                          )}
+                          {emGrupo && <span className="detalhes-etiqueta-principal">Principal</span>}
+                        </div>
+                      )}
+                      <p>{ocorrencia.descricao}</p>
+                    </div>
+                    {relatos === null && !erroRelatos && (
+                      <p role="status" className="campo-ajuda">Carregando relatos do grupo…</p>
+                    )}
+                    {erroRelatos && <p role="alert" className="aviso aviso-erro">{erroRelatos}</p>}
+                    {emGrupo && (
+                      <ul className="detalhes-relatos">
+                        {relatos?.map((relato) => {
+                          const nomeRelator = relato.origem === 'aplicativo'
+                            ? relato.registrante?.nome
+                            : relato.relator?.nome
+                          const canal = ORIGENS[relato.origem]
+                          return (
+                            <li key={relato.id} className="detalhes-texto">
+                              {(nomeRelator || canal) && (
+                                <p className="detalhes-relator">
+                                  {nomeRelator && <strong>{nomeRelator}</strong>}
+                                  {canal && <span>{nomeRelator && ' · '}via {canal}</span>}
+                                </p>
+                              )}
+                              <p>{relato.descricao}</p>
+                              {ocorrencia.status !== 'concluido' && (
+                                <button
+                                  type="button"
+                                  className="botao detalhes-tirar-relato"
+                                  disabled={tirando !== null || salvandoStatus}
+                                  onClick={() => void tirarRelato(relato.id)}
+                                >
+                                  {tirando === relato.id ? 'Tirando do grupo…' : 'Tirar do grupo'}
+                                </button>
+                              )}
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    )}
+                    {erroAoTirar && <p role="alert" className="aviso aviso-erro">{erroAoTirar}</p>}
+                    {avisoRelatos && <p role="status" className="campo-ajuda campo-ajuda-ok">{avisoRelatos}</p>}
+                  </section>
+                  {dadosRelato?.origem === 'whatsapp' && (
+                    <ConversaWhatsApp key={ocorrencia.id} ocorrenciaId={ocorrencia.id} />
+                  )}
+                </MensagensRecolhidas>
+                <FotosDoChamado key={`fotos-${ocorrencia.id}`} ocorrenciaId={ocorrencia.id} />
                 {ocorrencia.status === 'concluido' && (
                   <section className="detalhes-secao" aria-labelledby="titulo-conclusao">
                     <h3 id="titulo-conclusao">O que foi feito</h3>
@@ -427,5 +460,16 @@ export function JanelaOcorrencia({
         )}
       </div>
     </dialog>
+  )
+}
+
+// Com resumo, os relatos e a conversa ficam recolhidos em "Ver mensagens" (SQUAD1-169, regra 7).
+function MensagensRecolhidas({ recolher, children }: Readonly<{ recolher: boolean; children: ReactNode }>) {
+  if (!recolher) return <>{children}</>
+  return (
+    <details className="detalhes-secao detalhes-mensagens">
+      <summary>Ver mensagens</summary>
+      {children}
+    </details>
   )
 }

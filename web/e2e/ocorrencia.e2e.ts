@@ -9,12 +9,59 @@ async function entrar(page: Page, email: string) {
   await page.getByRole('button', { name: 'Entrar' }).click()
 }
 
+test('atualiza a contagem de relatos ao retirar um deles do grupo', async ({ page: gestor, browser }) => {
+  const morador = await browser.newPage({ baseURL: 'http://127.0.0.1:5173' })
+  const identificador = `Relato CI ${Date.now()}`
+  const descricoes = [1, 2, 3].map((numero) => `${identificador} - Lâmpada apagada ${numero}.`)
+  const cartoes = gestor.getByRole('listitem').filter({ hasText: identificador })
+
+  try {
+    await entrar(morador, 'morador.ana@teste.local')
+    for (const descricao of descricoes) {
+      await morador.getByLabel(/Onde fica/).fill('Garagem')
+      await morador.getByPlaceholder('Descreva o que aconteceu').fill(descricao)
+      await morador.getByRole('button', { name: 'Enviar ocorrência' }).click()
+      await expect(morador.getByPlaceholder('Descreva o que aconteceu')).toHaveValue('')
+      await expect(morador.getByText(descricao, { exact: true })).toBeVisible()
+    }
+
+    await entrar(gestor, 'gestor.aurora@teste.local')
+    await gestor.getByRole('button', { name: 'Selecionar para agrupar' }).click()
+    for (const descricao of descricoes) {
+      await cartoes.filter({ hasText: descricao }).getByRole('checkbox').check()
+    }
+    await gestor.getByRole('button', { name: 'Agrupar ocorrências', exact: true }).click()
+    await expect(cartoes).toHaveCount(1)
+    await expect(cartoes.getByText('3 relatos', { exact: true })).toBeVisible()
+    await cartoes.getByRole('link').click()
+
+    const janela = gestor.getByRole('dialog')
+    const relato = janela.getByRole('listitem').filter({
+      has: gestor.getByRole('button', { name: 'Tirar do grupo' }),
+    }).first()
+    const descricaoRetirada = await relato.getByText(identificador, { exact: false }).innerText()
+    await relato.getByRole('button', { name: 'Tirar do grupo' }).click()
+    await expect(janela.getByText('Relato retirado do grupo.')).toBeVisible()
+    await janela.getByRole('button', { name: 'Fechar ocorrência' }).click()
+
+    await expect(cartoes.filter({ hasText: descricaoRetirada })).toBeVisible()
+    await expect(cartoes.getByText('2 relatos', { exact: true })).toBeVisible()
+
+    await gestor.reload()
+    await expect(cartoes.filter({ hasText: descricaoRetirada })).toBeVisible()
+    await expect(cartoes.getByText('2 relatos', { exact: true })).toBeVisible()
+  } finally {
+    await morador.close()
+  }
+})
+
 test('morador cadastra ocorrência e acompanha o status atualizado pelo gestor', async ({
   page: cadastro,
   browser,
 }) => {
   const sufixo = Date.now().toString()
-  const nome = `Morador CI ${sufixo}`
+  // O nome só aceita letras (SQUAD1-172): o sufixo vira letras (0 → a, 1 → b...).
+  const nome = `Morador CI ${sufixo.replace(/\d/g, (d) => String.fromCharCode(97 + Number(d)))}`
   const email = `morador.${sufixo}@teste.local`
   const local = `Garagem CI ${sufixo}`
   const gestor = await browser.newPage({ baseURL: 'http://127.0.0.1:5173' })

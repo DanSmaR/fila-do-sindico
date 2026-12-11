@@ -28,15 +28,17 @@ class BancoFalso:
 
     def __init__(self, ocorrencia: OcorrenciaParaClassificar | None):
         self.ocorrencia = ocorrencia
-        self.gravadas: list[tuple[UUID, Classificacao, str, str]] = []
+        self.gravadas: list[tuple[UUID, Classificacao, str, str, str]] = []
         # Ocorrências que passaram para a sugestão de funcionário (SQUAD1-119).
         self.sugeridas: list[UUID] = []
 
     def buscar_ocorrencia(self, ocorrencia_id: UUID) -> OcorrenciaParaClassificar | None:
         return self.ocorrencia
 
-    def gravar_classificacao(self, ocorrencia_id, classificacao, origem, modelo_versao) -> None:
-        self.gravadas.append((ocorrencia_id, classificacao, origem, modelo_versao))
+    def gravar_classificacao(
+        self, ocorrencia_id, classificacao, origem, modelo_versao, titulo
+    ) -> None:
+        self.gravadas.append((ocorrencia_id, classificacao, origem, modelo_versao, titulo))
 
 
 def instalar_banco(monkeypatch, ocorrencia: OcorrenciaParaClassificar | None) -> BancoFalso:
@@ -98,16 +100,17 @@ def test_sucesso_responde_202_sem_corpo_e_grava(monkeypatch):
     assert resposta.status_code == 202
     assert resposta.content == b""
     assert len(falso.gravadas) == 1
-    ocorrencia_id, classificacao, origem, modelo_versao = falso.gravadas[0]
+    ocorrencia_id, classificacao, origem, modelo_versao, titulo = falso.gravadas[0]
     assert ocorrencia_id == alvo.id
     assert classificacao.urgencia == "urgente"
     assert classificacao.categoria == "seguranca"
     # Sem LLM_API_KEY nos testes, as regras decidem; "gás" aciona a trava.
     assert origem == "regra+trava"
     assert modelo_versao == "regras-provisorias"
+    assert titulo == "Cheiro forte de gás no corredor"
 
 
-def test_grava_a_origem_e_o_modelo_que_o_classificar_devolve(monkeypatch):
+def test_grava_a_origem_o_modelo_e_o_titulo_que_o_classificar_devolve(monkeypatch):
     alvo = ocorrencia("Infiltração no teto do salão")
     falso = instalar_banco(monkeypatch, alvo)
     vindo_da_ia = ResultadoClassificacao(
@@ -124,7 +127,7 @@ def test_grava_a_origem_e_o_modelo_que_o_classificar_devolve(monkeypatch):
     assert avisar(alvo.id).status_code == 202
 
     assert falso.gravadas == [
-        (alvo.id, vindo_da_ia.classificacao, "ia", "gemini-decision-1"),
+        (alvo.id, vindo_da_ia.classificacao, "ia", "gemini-decision-1", vindo_da_ia.titulo),
     ]
 
 
@@ -278,7 +281,7 @@ def test_gravar_classificacao_chama_a_funcao_do_banco(monkeypatch):
     pedidos = cliente_falso(monkeypatch, lambda _: httpx.Response(200, json=str(uuid4())))
     classificacao = Classificacao(urgencia="alta", categoria="hidraulica", justificativa="Vaza.")
 
-    banco.gravar_classificacao(alvo, classificacao, "regra", "regras-provisorias")
+    banco.gravar_classificacao(alvo, classificacao, "regra", "regras-provisorias", "Vazamento")
 
     pedido = pedidos[0]
     assert pedido.url.path == "/rest/v1/rpc/gravar_classificacao"
@@ -289,6 +292,7 @@ def test_gravar_classificacao_chama_a_funcao_do_banco(monkeypatch):
         "p_justificativa": "Vaza.",
         "p_origem": "regra",
         "p_modelo_versao": "regras-provisorias",
+        "p_titulo_curto": "Vazamento",
     }
 
 
@@ -298,7 +302,9 @@ def test_gravar_classificacao_com_erro_do_banco_levanta(monkeypatch):
     )
     classificacao = Classificacao(urgencia="alta", categoria="outros", justificativa="y")
     with pytest.raises(httpx.HTTPStatusError):
-        banco.gravar_classificacao(uuid4(), classificacao, "regra", "regras-provisorias")
+        banco.gravar_classificacao(
+            uuid4(), classificacao, "regra", "regras-provisorias", "Vazamento"
+        )
 
 
 def test_sem_service_role_nao_chama_o_banco(monkeypatch):
@@ -311,3 +317,35 @@ def test_sem_url_do_supabase_nao_chama_o_banco(monkeypatch):
     monkeypatch.setattr(settings, "supabase_url", "")
     with pytest.raises(banco.BancoNaoConfigurado, match="SUPABASE_URL"):
         banco.buscar_ocorrencia(uuid4())
+
+
+# --- Resumo da ocorrência (SQUAD1-169) ---------------------------------------
+
+
+def test_pedido_de_resumo_exige_o_segredo(monkeypatch):
+    pedidos = []
+    monkeypatch.setattr(webhook, "resumir_sem_derrubar", pedidos.append)
+    resposta = client.post("/resumo", json={"id": str(uuid4())}, headers={"X-Webhook-Secret": "x"})
+    assert resposta.status_code == 401
+    assert pedidos == []
+
+
+def test_pedido_de_resumo_responde_202_e_refaz(monkeypatch):
+    pedidos = []
+    monkeypatch.setattr(webhook, "resumir_sem_derrubar", pedidos.append)
+    ocorrencia_id = uuid4()
+    resposta = client.post(
+        "/resumo", json={"id": str(ocorrencia_id)}, headers={"X-Webhook-Secret": SEGREDO}
+    )
+    assert resposta.status_code == 202
+    assert pedidos == [ocorrencia_id]
+
+
+def test_depois_da_classificacao_escreve_o_resumo(monkeypatch):
+    instalar_banco(monkeypatch, ocorrencia("Cheiro de gás no corredor"))
+    monkeypatch.setattr(webhook, "atualizar_sem_derrubar", lambda _id: None)
+    pedidos = []
+    monkeypatch.setattr(webhook, "resumir_sem_derrubar", pedidos.append)
+    ocorrencia_id = uuid4()
+    avisar(ocorrencia_id)
+    assert pedidos == [ocorrencia_id]

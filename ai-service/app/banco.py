@@ -85,7 +85,11 @@ def buscar_ocorrencia(ocorrencia_id: UUID) -> OcorrenciaParaClassificar | None:
 
 
 def gravar_classificacao(
-    ocorrencia_id: UUID, classificacao: Classificacao, origem: str, modelo_versao: str
+    ocorrencia_id: UUID,
+    classificacao: Classificacao,
+    origem: str,
+    modelo_versao: str,
+    titulo: str,
 ) -> None:
     """Grava pela função do banco. Repetir não duplica, e a escolha do gestor fica."""
     with _cliente() as cliente:
@@ -98,6 +102,7 @@ def gravar_classificacao(
                 "p_justificativa": classificacao.justificativa,
                 "p_origem": origem,
                 "p_modelo_versao": modelo_versao,
+                "p_titulo_curto": titulo,
             },
         )
         resposta.raise_for_status()
@@ -282,3 +287,95 @@ def reservar_alerta(alerta_id: UUID, mensagens: int, limite_do_dia: int) -> str:
         )
         resposta.raise_for_status()
         return str(resposta.json())
+
+
+@dataclass(frozen=True)
+class DadosDoAvisoMorador:
+    situacao: str
+    tipo: str
+    ocorrencia_id: UUID
+    nome_condominio: str
+    titulo: str | None
+    celular: str | None
+    mensagens_hoje: int
+
+
+def buscar_dados_do_aviso_morador(aviso_id: UUID) -> DadosDoAvisoMorador | None:
+    """Dados do aviso ao morador pela função dados_do_aviso_morador (SQUAD1-130)."""
+    with _cliente() as cliente:
+        resposta = cliente.post("/rpc/dados_do_aviso_morador", json={"p_aviso_id": str(aviso_id)})
+        resposta.raise_for_status()
+        dados = resposta.json()
+    if not dados:
+        return None
+    return DadosDoAvisoMorador(
+        situacao=dados["situacao"],
+        tipo=dados["tipo"],
+        ocorrencia_id=UUID(dados["ocorrencia_id"]),
+        nome_condominio=dados["nome_condominio"],
+        titulo=dados.get("titulo"),
+        celular=dados.get("celular"),
+        mensagens_hoje=int(dados["mensagens_hoje"]),
+    )
+
+
+def reservar_aviso_morador(aviso_id: UUID, mensagens: int, limite_do_dia: int) -> str:
+    """Pela função reservar_aviso_morador (SQUAD1-130): "ok", "ocupado" ou "limite"."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/reservar_aviso_morador",
+            json={
+                "p_aviso_id": str(aviso_id),
+                "p_mensagens": mensagens,
+                "p_limite_do_dia": limite_do_dia,
+            },
+        )
+        resposta.raise_for_status()
+        return str(resposta.json())
+
+
+def registrar_aviso_morador(aviso_id: UUID, situacao: str, detalhe: str, mensagens: int) -> None:
+    """Grava enviado, simulado ou falha pela função registrar_aviso_morador (SQUAD1-130)."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/registrar_aviso_morador",
+            json={
+                "p_aviso_id": str(aviso_id),
+                "p_situacao": situacao,
+                "p_detalhe": detalhe,
+                "p_mensagens": mensagens,
+            },
+        )
+        resposta.raise_for_status()
+
+
+# --- Resumo da ocorrência (S4.3, SQUAD1-169) ----------------------------------
+
+
+def buscar_dados_do_resumo(ocorrencia_id: UUID) -> dict | None:
+    """Relatos e conversas da ocorrência, ou do grupo dela, pela função dados_do_resumo."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/rpc/dados_do_resumo", json={"p_ocorrencia_id": str(ocorrencia_id)}
+        )
+        resposta.raise_for_status()
+        dados = resposta.json()
+    return dados or None
+
+
+def gravar_resumo(ocorrencia_id: UUID, condominio_id: UUID, texto: str, modelo_versao: str) -> None:
+    """Grava ou substitui o resumo. Só a chave de serviço escreve em resumos_ocorrencia."""
+    with _cliente() as cliente:
+        resposta = cliente.post(
+            "/resumos_ocorrencia",
+            params={"on_conflict": "ocorrencia_id"},
+            headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
+            json={
+                "ocorrencia_id": str(ocorrencia_id),
+                "condominio_id": str(condominio_id),
+                "texto": texto,
+                "modelo_versao": modelo_versao,
+                "gerado_em": datetime.now(UTC).isoformat(),
+            },
+        )
+        resposta.raise_for_status()

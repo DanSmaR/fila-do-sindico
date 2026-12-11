@@ -48,10 +48,27 @@ def rpc(api, nome, sessao_usuario, **argumentos):
 
 
 @pytest.mark.parametrize(
-    ("indisponivel", "origem", "urgencia"),
-    [(False, "ia", "normal"), (True, "regra", "alta")],
+    ("indisponivel", "origem", "urgencia", "descricao", "titulo"),
+    [
+        (
+            False,
+            "ia",
+            "normal",
+            "Há um vazamento na tubulação da garagem desde ontem à noite, perto da entrada.",
+            "Vazamento na tubulação da garagem",
+        ),
+        (
+            True,
+            "regra",
+            "alta",
+            "Há um vazamento na tubulação da garagem.",
+            "Há um vazamento na tubulação da garagem",
+        ),
+    ],
 )
-def test_classificacao_refletida_na_fila(api, monkeypatch, indisponivel, origem, urgencia):
+def test_classificacao_refletida_na_fila(
+    api, monkeypatch, indisponivel, origem, urgencia, descricao, titulo
+):
     _, morador = sessao(api, "morador.ana@teste.local")
     _, gestor = sessao(api, "gestor.aurora@teste.local")
 
@@ -73,14 +90,16 @@ def test_classificacao_refletida_na_fila(api, monkeypatch, indisponivel, origem,
         partial(
             classificar,
             decisor=decisor,
-            justificar=lambda *_: TextosDaIA("Vazamento precisa de reparo.", "Vazamento"),
+            justificar=lambda *_: TextosDaIA(
+                "Vazamento precisa de reparo.", "Vazamento na tubulação da garagem"
+            ),
         ),
     )
     id_ocorrencia = rpc(
         api,
         "registrar_ocorrencia",
         morador,
-        p_descricao="Há um vazamento na tubulação da garagem.",
+        p_descricao=descricao,
     )
     fila = rpc(api, "listar_ocorrencias_gestor", gestor)
     assert next(item for item in fila if item["id"] == id_ocorrencia)["urgencia_atual"] is None
@@ -94,24 +113,31 @@ def test_classificacao_refletida_na_fila(api, monkeypatch, indisponivel, origem,
     assert resposta.status_code == 202
 
     fila = rpc(api, "listar_ocorrencias_gestor", gestor)
-    assert next(item for item in fila if item["id"] == id_ocorrencia)["urgencia_atual"] == urgencia
+    item = next(item for item in fila if item["id"] == id_ocorrencia)
+    assert item["urgencia_atual"] == urgencia
+    assert item["titulo_curto"] == titulo
     historico = (
         api.get(
             "/rest/v1/classificacoes_ia",
             headers=gestor,
-            params={"ocorrencia_id": f"eq.{id_ocorrencia}", "select": "origem,categoria_sugerida"},
+            params={
+                "ocorrencia_id": f"eq.{id_ocorrencia}",
+                "select": "origem,categoria_sugerida,titulo_sugerido",
+            },
         )
         .raise_for_status()
         .json()
     )
-    assert historico == [{"origem": origem, "categoria_sugerida": "hidraulica"}]
+    assert historico == [
+        {"origem": origem, "categoria_sugerida": "hidraulica", "titulo_sugerido": titulo}
+    ]
 
 
 def test_isolamento_de_ocorrencias_por_morador_e_condominio(api):
     id_morador, morador = sessao(api, "morador.ana@teste.local")
     _, aurora = sessao(api, "gestor.aurora@teste.local")
     _, bosque = sessao(api, "gestor.bosque@teste.local")
-    id_proprio = rpc(api, "registrar_ocorrencia", morador, p_descricao="Ocorrência da Ana")
+    id_proprio = rpc(api, "registrar_ocorrencia", morador, p_descricao="Ocorrência feita pela Ana")
 
     def visiveis(usuario):
         return (
@@ -154,3 +180,95 @@ def test_isolamento_de_ocorrencias_por_morador_e_condominio(api):
         item["condominio_id"] != condominio
         for item in rpc(api, "listar_ocorrencias_gestor", bosque)
     )
+
+
+def test_resumo_so_o_gestor_do_condominio_le(api, monkeypatch):
+    """S4.3 (SQUAD1-169): o ai-service grava pela chave de serviço; só o gestor lê."""
+    from uuid import UUID
+
+    from app import resumo
+
+    monkeypatch.setattr(settings, "supabase_url", URL)
+    monkeypatch.setattr(settings, "supabase_secret_key", os.environ["CI_SUPABASE_SERVICE_ROLE_KEY"])
+    monkeypatch.setattr(settings, "llm_api_key", "chave-de-teste")
+    monkeypatch.setattr(resumo, "_gerar", lambda entrada: "Lâmpada queimada na escada do bloco A.")
+    resumo.esquecer()
+
+    _, morador = sessao(api, "morador.ana@teste.local")
+    _, aurora = sessao(api, "gestor.aurora@teste.local")
+    _, bosque = sessao(api, "gestor.bosque@teste.local")
+    ocorrencia_id = rpc(
+        api, "registrar_ocorrencia", morador, p_descricao="Lâmpada queimada na escada"
+    )
+    assert resumo.gerar_e_gravar(UUID(ocorrencia_id))
+
+    def ler(usuario):
+        return (
+            api.get(
+                "/rest/v1/resumos_ocorrencia",
+                headers=usuario,
+                params={"select": "texto", "ocorrencia_id": f"eq.{ocorrencia_id}"},
+            )
+            .raise_for_status()
+            .json()
+        )
+
+    assert ler(aurora) == [{"texto": "Lâmpada queimada na escada do bloco A."}]
+    assert ler(bosque) == []
+    assert ler(morador) == []
+    resumo.esquecer()
+
+
+def test_foto_do_whatsapp_so_o_gestor_do_condominio_abre(api, monkeypatch):
+    """SQUAD1-162: o bot abre o chamado da Ana (Aurora), anexa a foto pelo Storage de verdade
+    e só quem pode ver o chamado consegue o link da foto."""
+    from app import bot_ferramentas as ferramentas
+    from app import fotos
+
+    monkeypatch.setattr(settings, "supabase_url", URL)
+    monkeypatch.setattr(settings, "supabase_secret_key", os.environ["CI_SUPABASE_SERVICE_ROLE_KEY"])
+    jpeg = b"\xff\xd8\xff\xe0" + os.urandom(2000)
+    # Só a Evolution é simulada: banco e Storage são os do Supabase local.
+    monkeypatch.setattr(fotos, "baixar", lambda foto: jpeg)
+
+    chamado = ferramentas.abrir_chamado(
+        "5511900000301", "Infiltração na parede do hall", local="Hall do bloco 1"
+    )
+    anexadas = fotos.anexar(
+        "5511900000301", chamado.ocorrencia_id, [fotos.FotoRecebida("FOTO_INTEGRACAO")]
+    )
+    assert anexadas == 1
+
+    _, aurora = sessao(api, "gestor.aurora@teste.local")
+    _, bosque = sessao(api, "gestor.bosque@teste.local")
+    anexos = (
+        api.get(
+            "/rest/v1/anexos",
+            headers=aurora,
+            params={
+                "select": "storage_path,tipo_mime",
+                "ocorrencia_id": f"eq.{chamado.ocorrencia_id}",
+            },
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert len(anexos) == 1 and anexos[0]["tipo_mime"] == "image/jpeg"
+    caminho = anexos[0]["storage_path"]
+
+    assinado = api.post(
+        f"/storage/v1/object/sign/fotos_chamados/{caminho}", headers=aurora, json={"expiresIn": 60}
+    ).raise_for_status()
+    arquivo = api.get(f"/storage/v1{assinado.json()['signedURL']}").raise_for_status()
+    assert arquivo.content == jpeg
+
+    negado = api.post(
+        f"/storage/v1/object/sign/fotos_chamados/{caminho}", headers=bosque, json={"expiresIn": 60}
+    )
+    assert negado.status_code in (400, 403, 404)
+    sem_linha = api.get(
+        "/rest/v1/anexos",
+        headers=bosque,
+        params={"select": "id", "ocorrencia_id": f"eq.{chamado.ocorrencia_id}"},
+    ).raise_for_status()
+    assert sem_linha.json() == []

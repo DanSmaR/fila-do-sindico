@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { useRedirecionarLogado } from '../auth/useRedirecionarLogado'
 import { MarcaCaixa } from '../components/MarcaCaixa'
+import { LIMITE_EMAIL, LIMITE_SENHA } from '../lib/validacao'
 
 export function Login() {
   const { signIn } = useAuth()
@@ -37,6 +38,7 @@ export function Login() {
             <input
               type="email"
               required
+              maxLength={LIMITE_EMAIL}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -46,6 +48,7 @@ export function Login() {
             <input
               type="password"
               required
+              maxLength={LIMITE_SENHA}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />

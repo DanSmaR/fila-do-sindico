@@ -186,6 +186,34 @@ def enviar_pela_evolution(para: str, texto: str) -> str:
             return ""
 
 
+def mostrar_digitando(para: str, segundos: float) -> None:
+    """Mostra "digitando…" para o celular por alguns segundos (SQUAD1-163).
+
+    A Evolution segura a chamada por esse tempo e depois tira o "digitando…" sozinha, então ele
+    nunca fica pendurado. Não é mensagem: não entra na fila de 3 segundos entre envios.
+    Levanta httpx.HTTPStatusError se a Evolution recusar. Nunca registra a chave.
+    """
+    url = settings.evolution_url.rstrip("/")
+    if not (url and settings.evolution_api_key and settings.evolution_instancia):
+        raise EvolutionNaoConfigurada("Evolution sem endereço, chave ou instância.")
+    with httpx.Client(
+        base_url=url,
+        headers={"apikey": settings.evolution_api_key},
+        # A resposta só volta depois do tempo do "digitando…".
+        timeout=httpx.Timeout(segundos + 10.0, connect=5.0),
+        transport=_transporte,
+    ) as cliente:
+        resposta = cliente.post(
+            f"/chat/sendPresence/{settings.evolution_instancia}",
+            json={
+                "number": para.lstrip("+"),
+                "presence": "composing",
+                "delay": int(segundos * 1000),
+            },
+        )
+        resposta.raise_for_status()
+
+
 def _descrever(erro: Exception) -> str:
     """Tipo do erro e o código HTTP. Nunca o número, o texto nem o token."""
     if isinstance(erro, httpx.HTTPStatusError):

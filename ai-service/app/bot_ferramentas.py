@@ -24,6 +24,8 @@ ROTULO_STATUS_MORADOR: dict[str, str] = {
 }
 
 LIMITE_DESCRICAO = 800
+# Mesmo limite da coluna ocorrencias.local e do formulário do app (SQUAD1-172).
+LIMITE_LOCAL = 200
 LIMITE_MENSAGEM = 4000
 
 
@@ -93,6 +95,14 @@ class ChamadoAtualizado:
 class MensagemRegistrada:
     conversa_id: UUID
     mensagem_id: UUID
+
+
+@dataclass(frozen=True)
+class ConversaRecente:
+    """Conversa em andamento lida do banco (SQUAD1-164): (direção, texto), da mais antiga."""
+
+    conversa_id: UUID | None
+    mensagens: tuple[tuple[str, str], ...]
 
 
 def normalizar_celular_banco(numero: str | None) -> str | None:
@@ -215,6 +225,14 @@ def _validar_descricao(descricao: str) -> str:
     return texto
 
 
+def validar_local(local: str | None) -> str | None:
+    """Local sem espaços sobrando, ou None. Recusa o que passa do limite (SQUAD1-172)."""
+    texto = " ".join((local or "").split()) or None
+    if texto is not None and len(texto) > LIMITE_LOCAL:
+        raise ErroFerramentaBot(f"O local pode ter no máximo {LIMITE_LOCAL} caracteres.")
+    return texto
+
+
 def abrir_chamado(
     celular: str,
     descricao: str,
@@ -228,7 +246,7 @@ def abrir_chamado(
     """Abre ocorrência comum (origem whatsapp). Recusa pendentes e não cadastrados."""
     celular_norm = _validar_celular_autorizado(celular)
     texto = _validar_descricao(descricao)
-    local_limpo = (local or "").strip() or None
+    local_limpo = validar_local(local)
     dados = _chamar_rpc(
         "bot_abrir_chamado",
         {
@@ -266,7 +284,7 @@ def registrar_emergencia(
     """Registra emergência imediata como Urgente (dispara S3.3). Só morador aprovado."""
     celular_norm = _validar_celular_autorizado(celular)
     texto = _validar_descricao(descricao)
-    local_limpo = (local or "").strip() or None
+    local_limpo = validar_local(local)
     dados = _chamar_rpc(
         "bot_registrar_emergencia",
         {
@@ -301,7 +319,7 @@ def atualizar_chamado(
     """Complementa chamado de emergência aberto pelo WhatsApp com o que faltava."""
     celular_norm = _validar_celular_autorizado(celular)
     complemento = (descricao_complemento or "").strip() or None
-    local_limpo = (local or "").strip() or None
+    local_limpo = validar_local(local)
     if complemento is None and local_limpo is None:
         raise ErroFerramentaBot("Informe o complemento ou o local da ocorrência.")
     dados = _chamar_rpc(
@@ -378,4 +396,51 @@ def registrar_mensagem_conversa(
     return MensagemRegistrada(
         conversa_id=UUID(dados["conversa_id"]),
         mensagem_id=UUID(dados["mensagem_id"]),
+    )
+
+
+def anexar_foto(
+    celular: str, ocorrencia_id: UUID, caminho: str, tipo_mime: str, tamanho_bytes: int
+) -> UUID:
+    """Liga ao chamado a foto já enviada ao Storage (SQUAD1-162). O banco confere que o chamado
+    é do bot, deste celular e da última hora, o tipo, o tamanho, o caminho e o limite de 3."""
+    celular_norm = _validar_celular_autorizado(celular)
+    dados = _chamar_rpc(
+        "bot_anexar_foto",
+        {
+            "p_celular": celular_norm,
+            "p_ocorrencia_id": str(ocorrencia_id),
+            "p_storage_path": caminho,
+            "p_tipo_mime": tipo_mime,
+            "p_tamanho_bytes": tamanho_bytes,
+        },
+    )
+    if not isinstance(dados, str):
+        raise ErroFerramentaBot("Resposta inesperada ao anexar foto.")
+    return UUID(dados)
+
+
+def ler_conversa_recente(celular: str) -> ConversaRecente:
+    """As 10 últimas mensagens (até 3 horas) da conversa aberta e sem chamado do celular.
+
+    Serve para o bot refazer o histórico depois de um reinício (SQUAD1-164).
+    """
+    celular_norm = normalizar_celular_banco(celular)
+    if celular_norm is None:
+        raise ErroFerramentaBot("Celular inválido.")
+    dados = _chamar_rpc("bot_ler_conversa_recente", {"p_celular": celular_norm})
+    if not isinstance(dados, dict) or not isinstance(dados.get("mensagens"), list):
+        raise ErroFerramentaBot("Resposta inesperada ao ler a conversa.")
+    mensagens = tuple(
+        (item["direcao"], item["conteudo"])
+        for item in dados["mensagens"]
+        if isinstance(item, dict)
+        and item.get("direcao") in ("entrada", "saida")
+        and isinstance(item.get("conteudo"), str)
+        and item["conteudo"].strip()
+    )
+    conversa_id = dados.get("conversa_id")
+    return ConversaRecente(
+        conversa_id=UUID(conversa_id) if conversa_id else None,
+        mensagens=mensagens,
     )
