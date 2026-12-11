@@ -1,4 +1,4 @@
-# Guia de design — Fila do Síndico
+# Guia de design — Sindicondo
 
 Baseado na direção visual do protótipo (documento da Júlia) e nas telas em
 `docs/prototipo/`. Toda tela nova segue este guia.
@@ -26,6 +26,7 @@ variável de `tokens.css`. Precisa de um valor novo? Adicione o token e combine 
 | Ação (botão principal) | `--cor-acao` | `#0F766E` azul-petróleo |
 | Fundo da página | `--cor-fundo` | `#F6F7F9` |
 | Cartões, campos, topo | `--cor-superficie` | `#FFFFFF` |
+| Atrás de uma janela aberta | `--cor-fundo-janela` | `#111827` com 40% de opacidade |
 | Texto principal | `--cor-texto` | `#111827` |
 | Texto secundário | `--cor-texto-secundario` | `#4B5563` |
 | Bordas | `--cor-borda` | `#E5E7EB` |
@@ -66,7 +67,7 @@ fundo do cartão inteiro.
 - Cantos de **8 px** em cartões, botões e campos (`--raio`).
 - Borda fina de **1 px** cinza (`--borda`).
 - **Sem sombra** em listas e cartões. Sombra leve (`--sombra-flutuante`) só no que flutua:
-  menus, avisos.
+  menus, avisos, janelas.
 - Espaços em múltiplos de 4 (`--espaco-1` a `--espaco-12`).
 - **Alvos de toque com pelo menos 44 px** (`--altura-controle`) e foco visível de 2 px em tudo
   que é clicável (já global, via `:focus-visible`).
@@ -75,7 +76,7 @@ fundo do cartão inteiro.
 
 | Componente | Classes | Notas |
 | --- | --- | --- |
-| Topo do app | `.topo`, `.topo-marca`, `.topo-marca-icone` | Ícone `Building2` em fundo verde-claro + "Fila do Síndico" |
+| Topo do app | `.topo`, `.topo-marca`, `img.logo.logo-topo` | Logo do Sindicondo (`public/logo-sindicondo.png`) com 32 px de altura e `alt="Sindicondo"` |
 | Navegação do topo | `<nav class="topo-nav">` + `.botao` (`NavLink`) | Página atual (`aria-current`) com borda e texto azul-petróleo |
 | Página larga (quadro) | `.pagina` | Até 1520 px |
 | Página de formulário | `.pagina-estreita` | Até 576 px, centralizada |
@@ -95,8 +96,9 @@ fundo do cartão inteiro.
 | Contagem | `.contador` | Ao lado do nome da coluna |
 | Avisos | `.aviso .aviso-erro` / `.aviso-sucesso` | Mensagens de formulário |
 | Lista vazia | `.estado-vazio` | Sempre uma frase, nunca espaço em branco |
+| Janela (modal) | `<dialog class="janela">` com `showModal()` | Flutua com `--sombra-flutuante` sobre `--cor-fundo-janela`. Esc fecha. Ex.: "Delegar" no painel |
 | Login e cadastro | `.tela-centralizada` > `.caixa` | Caixa branca centralizada na vertical e na horizontal |
-| Marca na caixa | `.topo-marca .caixa-marca` | Logo no alto da `.caixa` |
+| Marca na caixa | `.topo-marca .caixa-marca` + `img.logo.logo-caixa` | Logo no alto da `.caixa`, com 40 px de altura |
 | Links da caixa | `<nav class="caixa-links">` | Pé da `.caixa` ("Criar conta", "Já tenho conta"); texto secundário |
 
 ### Exemplo de formulário
@@ -135,7 +137,7 @@ fundo do cartão inteiro.
 Biblioteca **`lucide-react`** (a mesma do protótipo). Tamanho 16 px em botões e metadados,
 20 px no topo. Ícone decorativo leva `aria-hidden`; botão só com ícone leva `aria-label`.
 
-Ícones já usados no protótipo: `Building2` (marca), `ArrowLeft` (voltar), `Plus` (registrar),
+Ícones já usados no protótipo: `ArrowLeft` (voltar), `Plus` (registrar),
 `Send` (enviar), `Search` (busca), `ChevronDown` (filtros), `User` (quem registrou), `Clock`
 (tempo), `CircleCheck` (concluir), `Ellipsis` (mais ações).
 

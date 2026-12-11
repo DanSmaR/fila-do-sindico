@@ -18,9 +18,15 @@ __pycache__/
 # Supabase CLI
 supabase/.temp/
 supabase/.branches/
+# Consultas salvas pelo SQL Editor do Studio local: podem ter segredos (ex.: valores do Vault)
+supabase/snippets/
 
 # Editor e sistema
 .vscode/*
 !.vscode/extensions.json
 .idea/
 .DS_Store
+
+# Celulares de verdade da demo (SQUAD1-150)
+supabase/demo/celulares*.sql
+!supabase/demo/celulares.exemplo.sql

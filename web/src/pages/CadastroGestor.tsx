@@ -2,13 +2,17 @@ import { useState, type SubmitEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { criarConta, validarSenha } from '../auth/cadastro'
 import { useRedirecionarLogado } from '../auth/useRedirecionarLogado'
+import { CampoCelular } from '../components/CampoCelular'
 import { CamposDeAcesso } from '../components/CamposDeAcesso'
 import { MarcaCaixa } from '../components/MarcaCaixa'
+import { LIMITE_NOME_PESSOA, normalizarEspacos, validarNomePessoa } from '../lib/validacao'
 
 export function CadastroGestor() {
   const destinoLogado = useRedirecionarLogado()
   const navigate = useNavigate()
   const [nome, setNome] = useState('')
+  const [celular, setCelular] = useState('')
+  const [erroCelular, setErroCelular] = useState<string | null>(null)
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
   const [confirmacao, setConfirmacao] = useState('')
@@ -24,10 +28,13 @@ export function CadastroGestor() {
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
     setErro(null)
+    setErroCelular(null)
 
     // O required do navegador aceita um nome só com espaços.
-    if (!nome.trim()) {
-      setErro('Informe seu nome.')
+    const nomeLimpo = normalizarEspacos(nome)
+    const erroNome = validarNomePessoa(nomeLimpo)
+    if (erroNome) {
+      setErro(erroNome)
       return
     }
     const erroSenha = validarSenha(senha, confirmacao)
@@ -40,11 +47,16 @@ export function CadastroGestor() {
     // nome e tipo_cadastro: nomes combinados com o trigger que cria o perfil. Não mude.
     // O papel de verdade é gravado pelo banco em profiles.role, nunca lido daqui pelo front.
     const resultado = await criarConta(email, senha, {
-      nome: nome.trim(),
+      nome: nomeLimpo,
+      celular,
       tipo_cadastro: 'gestor',
     })
     setEnviando(false)
 
+    if (resultado.erroCelular) {
+      setErroCelular(resultado.erroCelular)
+      return
+    }
     if (resultado.erro) {
       setErro(resultado.erro)
       return
@@ -81,10 +93,20 @@ export function CadastroGestor() {
               <input
                 required
                 autoComplete="name"
+                maxLength={LIMITE_NOME_PESSOA}
                 value={nome}
                 onChange={(e) => setNome(e.target.value)}
               />
             </label>
+            <CampoCelular
+              valor={celular}
+              erro={erroCelular}
+              onChange={(valor) => {
+                setCelular(valor)
+                setErroCelular(null)
+              }}
+              onVazio={() => setErroCelular('Informe o celular com DDD.')}
+            />
             <CamposDeAcesso
               email={email}
               senha={senha}

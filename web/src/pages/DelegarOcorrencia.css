@@ -1,0 +1,120 @@
+/* Janela "Delegar" do painel. Só tokens de src/styles/tokens.css. */
+
+.janela {
+  width: min(100% - 2 * var(--espaco-4), 440px);
+  padding: var(--espaco-6);
+  border: var(--borda);
+  border-radius: var(--raio);
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+  box-shadow: var(--sombra-flutuante);
+}
+
+.janela::backdrop {
+  background: var(--cor-fundo-janela);
+}
+
+.janela-ocorrencia {
+  margin: var(--espaco-1) 0 var(--espaco-6);
+}
+
+.janela-funcionarios {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.janela-funcionarios legend {
+  margin-bottom: var(--espaco-2);
+}
+
+.janela-opcao {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-3);
+  min-height: var(--altura-controle);
+  padding: var(--espaco-2) var(--espaco-3);
+  border: var(--borda);
+  border-radius: var(--raio);
+  cursor: pointer;
+}
+
+.janela-opcao:has(input:checked) {
+  border-color: var(--cor-acao);
+  background: var(--cor-acao-suave);
+}
+
+.janela-opcao > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.janela-opcao-cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espaco-2);
+}
+
+.janela-opcao-nome {
+  font-weight: var(--peso-forte);
+}
+
+.janela-sugerido-etiqueta {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--espaco-2);
+  border: var(--borda);
+  border-color: var(--cor-acao);
+  border-radius: var(--raio-pilula);
+  background: var(--cor-acao-suave);
+  font-size: var(--texto-xs);
+  font-weight: var(--peso-forte);
+  color: var(--cor-acao);
+}
+
+.janela-sugestao-motivo {
+  margin-top: var(--espaco-1);
+  font-size: var(--texto-xs);
+  color: var(--cor-texto);
+  overflow-wrap: anywhere;
+}
+
+.janela-sem-sugestao {
+  padding: var(--espaco-3);
+  border: var(--borda);
+  border-radius: var(--raio);
+  background: var(--cor-superficie-apagada);
+}
+
+.janela-sem-sugestao-titulo {
+  font-size: var(--texto-sm);
+  font-weight: var(--peso-forte);
+  color: var(--cor-texto);
+}
+
+.janela-sem-sugestao-motivo {
+  margin-top: var(--espaco-1);
+  font-size: var(--texto-sm);
+  color: var(--cor-texto-secundario);
+  overflow-wrap: anywhere;
+}
+
+.janela-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--espaco-2);
+}
+
+.janela-eu-cuido {
+  margin-right: auto;
+}
+
+/* "Abrir WhatsApp" é um link com cara de botão. */
+.janela a.botao {
+  text-decoration: none;
+}

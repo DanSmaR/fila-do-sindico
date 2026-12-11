@@ -1,7 +1,8 @@
 import { Building2 } from 'lucide-react'
 import { useEffect, useState, type SubmitEvent } from 'react'
-import { CNPJ_DIGITOS, formatarCnpj, somenteDigitos } from '../lib/cnpj'
+import { CNPJ_CARACTERES, formatarCnpj, limparCnpj } from '../lib/cnpj'
 import { supabase } from '../lib/supabase'
+import { cnpjValido, LIMITE_NOME_CONDOMINIO, normalizarEspacos } from '../lib/validacao'
 import { Topo } from './Placeholders'
 import './Condominios.css'
 
@@ -54,20 +55,29 @@ export function Condominios() {
     setSucesso(null)
 
     // O required do navegador aceita um nome só com espaços.
-    if (!nome.trim()) {
+    const nomeLimpo = normalizarEspacos(nome)
+    if (!nomeLimpo) {
       setErro('Informe o nome do condomínio.')
       return
     }
-    const digitos = somenteDigitos(cnpj)
-    if (digitos.length !== CNPJ_DIGITOS) {
-      setErro('Informe um CNPJ com 14 dígitos.')
+    if (nomeLimpo.length < 2) {
+      setErro('O nome do condomínio precisa ter pelo menos 2 caracteres.')
+      return
+    }
+    const cnpjLimpo = limparCnpj(cnpj)
+    if (cnpjLimpo.length !== CNPJ_CARACTERES) {
+      setErro('Informe um CNPJ com 14 caracteres.')
+      return
+    }
+    if (!cnpjValido(cnpjLimpo)) {
+      setErro('CNPJ inválido. Confira as letras e os números.')
       return
     }
 
     setEnviando(true)
     const { error } = await supabase.rpc('cadastrar_condominio', {
-      p_nome: nome.trim(),
-      p_cnpj: digitos,
+      p_nome: nomeLimpo,
+      p_cnpj: cnpjLimpo,
     })
 
     if (error) {
@@ -118,6 +128,7 @@ export function Condominios() {
                 required
                 autoComplete="off"
                 placeholder="Ex.: Residencial Aurora"
+                maxLength={LIMITE_NOME_CONDOMINIO}
                 value={nome}
                 onChange={(e) => setNome(e.target.value)}
               />
@@ -128,7 +139,7 @@ export function Condominios() {
               </span>
               <input
                 required
-                inputMode="numeric"
+                autoCapitalize="characters"
                 autoComplete="off"
                 placeholder="00.000.000/0000-00"
                 value={cnpj}

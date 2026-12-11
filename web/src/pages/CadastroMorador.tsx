@@ -2,9 +2,17 @@ import { useEffect, useState, type SubmitEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { criarConta, validarSenha } from '../auth/cadastro'
 import { useRedirecionarLogado } from '../auth/useRedirecionarLogado'
+import { CampoCelular } from '../components/CampoCelular'
 import { CamposDeAcesso } from '../components/CamposDeAcesso'
 import { MarcaCaixa } from '../components/MarcaCaixa'
 import { listarCondominios, type CondominioPublico } from '../lib/condominios'
+import {
+  LIMITE_NOME_CONDOMINIO,
+  LIMITE_NOME_PESSOA,
+  LIMITE_UNIDADE,
+  normalizarEspacos,
+  validarNomePessoa,
+} from '../lib/validacao'
 
 // Para a busca ignorar maiúsculas e acentos ("sao joao" encontra "São João").
 function normalizar(texto: string) {
@@ -26,6 +34,8 @@ export function CadastroMorador() {
 
   const [condominioId, setCondominioId] = useState('')
   const [nome, setNome] = useState('')
+  const [celular, setCelular] = useState('')
+  const [erroCelular, setErroCelular] = useState<string | null>(null)
   const [unidade, setUnidade] = useState('')
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
@@ -57,23 +67,28 @@ export function CadastroMorador() {
     const escolhido = condominios.find((c) => c.id === condominioId)
     if (escolhido && !normalizar(escolhido.nome).includes(normalizar(texto))) {
       setCondominioId('')
+      setErroCelular(null)
     }
   }
 
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
     setErro(null)
+    setErroCelular(null)
 
     // Validações aqui, e não com required/minLength, para aparecer a nossa mensagem.
     if (!condominioId) {
       setErro('Escolha o seu condomínio.')
       return
     }
-    if (!nome.trim()) {
-      setErro('Informe seu nome.')
+    const nomeLimpo = normalizarEspacos(nome)
+    const erroNome = validarNomePessoa(nomeLimpo)
+    if (erroNome) {
+      setErro(erroNome)
       return
     }
-    if (!unidade.trim()) {
+    const unidadeLimpa = normalizarEspacos(unidade)
+    if (!unidadeLimpa) {
       setErro('Informe sua unidade.')
       return
     }
@@ -87,13 +102,18 @@ export function CadastroMorador() {
     // Nomes combinados com o trigger que cria o perfil e o vínculo pendente. Não mude.
     // O papel e o vínculo de verdade são gravados pelo banco, nunca lidos daqui pelo front.
     const resultado = await criarConta(email, senha, {
-      nome: nome.trim(),
+      nome: nomeLimpo,
+      celular,
       tipo_cadastro: 'morador',
       condominio_id: condominioId,
-      unidade: unidade.trim(),
+      unidade: unidadeLimpa,
     })
     setEnviando(false)
 
+    if (resultado.erroCelular) {
+      setErroCelular(resultado.erroCelular)
+      return
+    }
     if (resultado.erro) {
       setErro(resultado.erro)
       return
@@ -144,13 +164,17 @@ export function CadastroMorador() {
                     type="search"
                     aria-label="Buscar condomínio"
                     placeholder="Digite para buscar"
+                    maxLength={LIMITE_NOME_CONDOMINIO}
                     value={busca}
                     onChange={(e) => handleBusca(e.target.value)}
                   />
                   <select
                     aria-labelledby="rotulo-condominio"
                     value={condominioId}
-                    onChange={(e) => setCondominioId(e.target.value)}
+                    onChange={(e) => {
+                      setCondominioId(e.target.value)
+                      setErroCelular(null)
+                    }}
                   >
                     <option value="">
                       {filtrados.length > 0
@@ -173,6 +197,7 @@ export function CadastroMorador() {
               <input
                 required
                 autoComplete="name"
+                maxLength={LIMITE_NOME_PESSOA}
                 value={nome}
                 onChange={(e) => setNome(e.target.value)}
               />
@@ -184,10 +209,20 @@ export function CadastroMorador() {
               <input
                 required
                 placeholder="Ex.: Bloco B, apto 302"
+                maxLength={LIMITE_UNIDADE}
                 value={unidade}
                 onChange={(e) => setUnidade(e.target.value)}
               />
             </label>
+            <CampoCelular
+              valor={celular}
+              erro={erroCelular}
+              onChange={(valor) => {
+                setCelular(valor)
+                setErroCelular(null)
+              }}
+              onVazio={() => setErroCelular('Informe o celular com DDD.')}
+            />
             <CamposDeAcesso
               email={email}
               senha={senha}

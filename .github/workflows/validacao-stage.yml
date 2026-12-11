@@ -1,0 +1,115 @@
+name: Validação para stage
+
+on:
+  pull_request:
+    branches: [stage]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  navegador-stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+      - run: supabase start
+      - name: Configurar o front para o banco local
+        run: |
+          eval "$(supabase status -o env)"
+          echo "VITE_SUPABASE_URL=$API_URL" >> "$GITHUB_ENV"
+          echo "VITE_SUPABASE_ANON_KEY=$ANON_KEY" >> "$GITHUB_ENV"
+      - working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - if: failure()
+        run: docker logs supabase_db_fila-do-sindico > supabase.log 2>&1
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: diagnostico-navegador
+          path: |
+            web/test-results/
+            supabase.log
+
+  integracao-stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+      - run: supabase start
+      - name: Testar API, classificação e permissões
+        run: |
+          set -o pipefail
+          eval "$(supabase status -o env)"
+          export CI_SUPABASE_URL="$API_URL"
+          export CI_SUPABASE_ANON_KEY="$ANON_KEY"
+          export CI_SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          cd ai-service
+          uv run pytest -v tests/test_integracao_supabase.py 2>&1 | tee ../integracao.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: diagnostico-integracao
+          path: integracao.log
+
+  migracoes-stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+      - name: Testar instalação limpa e atualização de stage
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -o pipefail
+          bash .github/scripts/testar-migracoes-stage.sh 2>&1 | tee migracoes.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: diagnostico-migracoes
+          path: migracoes.log
+
+  imagens-stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir e subir os serviços
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:54321
+          VITE_SUPABASE_ANON_KEY: chave-local-smoke
+        run: |
+          set -o pipefail
+          docker compose -f .github/compose.smoke.yml up --build --detach
+          curl --fail --retry 12 --retry-all-errors --retry-delay 2 --max-time 10 http://127.0.0.1:5173/ | grep -F 'id="root"'
+          curl --fail --retry 12 --retry-all-errors --retry-delay 2 --max-time 10 http://127.0.0.1:8000/health | jq -e '.status == "ok"'
+      - if: failure()
+        run: docker compose -f .github/compose.smoke.yml logs --no-color > imagens.log 2>&1
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: diagnostico-imagens
+          path: imagens.log
+      - if: always()
+        run: docker compose -f .github/compose.smoke.yml down

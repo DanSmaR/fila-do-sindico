@@ -1,6 +1,7 @@
 import { CircleCheck } from 'lucide-react'
 import { useId } from 'react'
 import { SENHA_MINIMA } from '../auth/cadastro'
+import { LIMITE_EMAIL, LIMITE_SENHA } from '../lib/validacao'
 
 type Props = {
   email: string
@@ -29,6 +30,7 @@ export function CamposDeAcesso(props: Props) {
           type="email"
           required
           autoComplete="email"
+          maxLength={LIMITE_EMAIL}
           value={props.email}
           onChange={(e) => props.onEmail(e.target.value)}
         />
@@ -43,6 +45,7 @@ export function CamposDeAcesso(props: Props) {
           type="password"
           required
           autoComplete="new-password"
+          maxLength={LIMITE_SENHA}
           aria-describedby={idAjudaSenha}
           value={props.senha}
           onChange={(e) => props.onSenha(e.target.value)}
@@ -63,6 +66,7 @@ export function CamposDeAcesso(props: Props) {
           type="password"
           required
           autoComplete="new-password"
+          maxLength={LIMITE_SENHA}
           value={props.confirmacao}
           onChange={(e) => props.onConfirmacao(e.target.value)}
         />

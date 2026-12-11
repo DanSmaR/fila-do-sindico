@@ -65,6 +65,18 @@ p {
   flex: 1;
   font-size: var(--texto-md);
   font-weight: var(--peso-forte);
+  /* "Sindicondo" nunca quebra; quem cede espaço no celular é o nome da pessoa. */
+  white-space: nowrap;
+}
+
+/* Nome de quem está logado: encolhe com reticências em vez de empurrar a marca. */
+.topo > .subtitulo {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .topo-marca-icone {
@@ -353,6 +365,20 @@ p {
   margin-bottom: var(--espaco-6);
 }
 
+/* Logo (imagem de 1016 x 224). A altura manda; a largura acompanha. */
+.logo {
+  display: block;
+  width: auto;
+}
+
+.logo-topo {
+  height: 32px;
+}
+
+.logo-caixa {
+  height: 40px;
+}
+
 /* Links no pé da .caixa (ex.: "Criar conta", "Já tenho conta"). Texto secundário, para o
    botão principal seguir como única ação em destaque. */
 .caixa-links {
@@ -433,6 +459,22 @@ p {
   font-size: var(--texto-xs);
   font-weight: var(--peso-forte);
   color: var(--cor-texto-secundario);
+}
+
+/* ---------- Página seguinte nas listas (SQUAD1-171) ---------- */
+
+.paginacao {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espaco-3);
+  margin-top: var(--espaco-4);
+}
+
+.paginacao-posicao {
+  font-size: var(--texto-sm);
+  color: var(--cor-texto-secundario);
+  white-space: nowrap;
 }
 
 /* ---------- Celular ---------- */
