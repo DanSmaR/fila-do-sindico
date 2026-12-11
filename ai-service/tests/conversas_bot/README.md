@@ -47,6 +47,6 @@ Ela recebe um `db reset` antes de cada rodada.
 
    `--casos T03,T20` roda só algumas; `--intervalo` muda os 30 s entre chamadas.
    O `SIMULACAO_URL` precisa ser local (`127.0.0.1` ou `localhost`): outro endereço é recusado.
-   Não baixe de 30 s: o bot tem um teto de 12 chamadas da Gemini por minuto (`SQUAD1-148`, era 6 até 11/12), e cada resposta reserva 3 antes de chamar. Mais rápido, várias respostas saem sem a IA e a conversa falha sem ser culpa do bot.
+   Não baixe de 30 s: o bot tem um teto de 12 chamadas da Gemini por minuto (`SQUAD1-148`, era 6 até 11/12), cada resposta reserva 3 antes de chamar, e a cota grátis da Gemini é de 15 por minuto, dividida com a classificação. Mais rápido, várias respostas saem sem a IA e a conversa falha sem ser culpa do bot.
 
 Use uma chave da Gemini que não seja a da stage nem a da prod: a cota é a mesma da classificação e acabou depois de umas 6 rodadas no mesmo dia.
