@@ -2,6 +2,8 @@
 
 Data: 08/12/2026
 
+Teto de chamadas da Gemini substituído em 11/12/2026 por [2026-12-11-limite-de-chamadas-da-ia-do-bot](2026-12-11-limite-de-chamadas-da-ia-do-bot.md).
+
 As travas novas ficam em `ai-service/app/bot_travas.py` e são usadas pelo agente do bot (`app/bot_agente.py`, SQUAD1-141) e pela rota `POST /whatsapp` (`app/whatsapp.py`).
 
 ## Decisões

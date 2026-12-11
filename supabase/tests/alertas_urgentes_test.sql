@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(29);
+select plan(35);
 
 -- As requisições do pg_net só saem no commit, e o teste termina com rollback.
 do $$
@@ -38,6 +38,8 @@ values
    '00000000-0000-0000-0000-00000000a003', 'Portão travado.', 'telefone'),
   ('00000000-0000-0000-0000-000000001066', '00000000-0000-0000-0000-00000000c101',
    '00000000-0000-0000-0000-00000000a111', 'Vazamento de gás.', 'aplicativo');
+update public.ocorrencias set local = 'Bloco A, 3º andar'
+where id = '00000000-0000-0000-0000-000000001062';
 
 set local role service_role;
 do $$
@@ -119,8 +121,21 @@ select is(public.dados_do_alerta((select id from alerta_ids where ocorrencia_id 
   'Risco no condomínio', 'A RPC usa o título curto');
 select is(public.dados_do_alerta((select id from alerta_ids where ocorrencia_id = '00000000-0000-0000-0000-000000001062'))->'titulo',
   'null'::jsonb, 'Sem título curto, retorna nulo');
-select ok(not (public.dados_do_alerta((select id from alerta_ids where ocorrencia_id = '00000000-0000-0000-0000-000000001062'))::text
-    like '%Cheiro de gás perto da minha unidade%'), 'A RPC não inclui o relato livre');
+-- SQUAD1-174: a descrição vai só para o ai-service detectar o tipo de emergência; o alerta não a usa.
+select ok(not has_function_privilege('anon', 'public.dados_do_alerta(uuid)', 'execute'),
+  'anon não executa dados_do_alerta');
+select ok(not has_function_privilege('authenticated', 'public.dados_do_alerta(uuid)', 'execute'),
+  'authenticated não executa dados_do_alerta');
+select ok(not has_function_privilege('public', 'public.dados_do_alerta(uuid)', 'execute'),
+  'public não executa dados_do_alerta');
+select is(public.dados_do_alerta((select id from alerta_ids where ocorrencia_id = '00000000-0000-0000-0000-000000001062'))->>'descricao',
+  'Cheiro de gás perto da minha unidade.', 'A RPC entrega a descrição para detectar a emergência');
+select is(public.dados_do_alerta((select id from alerta_ids where ocorrencia_id = '00000000-0000-0000-0000-000000001062'))->>'categoria',
+  'seguranca', 'A RPC entrega a categoria');
+select is(public.dados_do_alerta((select id from alerta_ids where ocorrencia_id = '00000000-0000-0000-0000-000000001062'))->>'local',
+  'Bloco A, 3º andar', 'A RPC entrega o local');
+select is(public.dados_do_alerta((select id from alerta_ids where ocorrencia_id = '00000000-0000-0000-0000-000000001061'))->'local',
+  'null'::jsonb, 'Sem local, retorna nulo');
 select is(public.dados_do_alerta((select id from alerta_ids where ocorrencia_id = '00000000-0000-0000-0000-000000001063'))->'relatado_por',
   'null'::jsonb, 'Registro manual sem relator não usa o nome do gestor');
 

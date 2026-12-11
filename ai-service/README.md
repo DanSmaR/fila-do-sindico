@@ -84,13 +84,18 @@ Regras em `docs/decisoes/2026-12-02-squad1-115-alerta-pela-evolution.md`.
 4. Na prod, manda pela Evolution API (`POST /message/sendText/<instância>`) uma mensagem para cada síndico ativo com celular:
 
    ```
-   *Urgente · Edifício Jacarandá*
+   🚨 *URGENTE · Edifício Jacarandá*
    Cheiro forte de gás no corredor do 3º andar
+   Categoria: Segurança
+   Local: corredor do 3º andar
    Relatado por Juliana Costa · há 5 min
-   Abrir no Sindicondo: <APP_URL>/quadro?ocorrencia=<id>
+
+   Abra no Sindicondo:
+   <APP_URL>/quadro?ocorrencia=<id>
    ```
 
-   Do morador, só o nome.
+   Do morador, só o nome e o local (SQUAD1-174).
+   Categoria e local só aparecem quando existem.
    O celular vai só com dígitos: `55`, DDD e o 9º dígito.
 5. Antes de enviar, reserva o alerta no banco (`reservar_alerta`): `pendente` vira `enviando` e as mensagens entram na conta do dia de uma vez.
    Aviso repetido não reenvia.
@@ -100,8 +105,10 @@ Regras em `docs/decisoes/2026-12-02-squad1-115-alerta-pela-evolution.md`.
    Número sem WhatsApp (a Evolution responde 400 com `exists: false`) fica como falha `NumeroSemWhatsApp`.
    A falha não afeta a ocorrência.
 
-Nome, título e condomínio entram numa linha só, sem links, sem formatação do WhatsApp e com tamanho limitado.
-Sem título curto, o alerta diz "Nova ocorrência urgente", nunca o relato.
+Nome, título, local e condomínio entram numa linha só, sem links, sem formatação do WhatsApp e com tamanho limitado.
+Sem título curto, o alerta diz o tipo de emergência que o bot detecta no relato, com texto fixo: "Incêndio relatado", "Vazamento de gás relatado" ou "Pessoa presa no elevador".
+Sem título nem emergência, diz "Nova ocorrência urgente".
+O relato chega do banco só para essa detecção e nunca entra no texto.
 O serviço roda com um processo só: não use `--workers` nem `WEB_CONCURRENCY`.
 
 Os testes não chamam a Evolution: usam um `httpx.MockTransport` e um relógio falso.
@@ -189,7 +196,7 @@ Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
    Emergência (gás, fogo, fumaça, pessoa presa) de morador aprovado é registrada depois de a orientação sair; se a IA orientou e não registrou, o código registra.
    Se a IA falhar, emergência recebe a orientação fixa da regra 15; o resto recebe o aviso com o link do app.
    Regras em `docs/decisoes/2026-12-08-squad1-141-agente-do-bot.md`.
-   As travas (`SQUAD1-148`) ficam em `app/bot_travas.py`: 10 mensagens por minuto e 100 por dia por número, teto geral de 10 respostas por minuto e 300 por dia (a emergência nova de morador aprovado fura o teto), 1 texto por hora para número sem cadastro, 6 chamadas da Gemini por minuto, 1 emergência por hora, até 1.000 caracteres por mensagem, filtro de links de fora, prioridade e prazo, números permitidos fora da prod e o botão de desligar.
+   As travas (`SQUAD1-148`) ficam em `app/bot_travas.py`: 10 mensagens por minuto e 100 por dia por número, teto geral de 10 respostas por minuto e 300 por dia (a emergência nova de morador aprovado fura o teto), 1 texto por hora para número sem cadastro, 12 chamadas da Gemini por minuto, 1 emergência por hora, até 1.000 caracteres por mensagem, filtro de links de fora, prioridade e prazo, números permitidos fora da prod e o botão de desligar.
    Regras em `docs/decisoes/2026-12-08-squad1-148-travas-do-bot.md`.
    O local do chamado vai sem espaços sobrando e com até 200 caracteres, o mesmo limite do app e do banco (`SQUAD1-172`); se passar, a ferramenta recusa e a IA tenta de novo com um local mais curto.
 8. Antes de qualquer demo, chame `GET /health` para acordar o serviço no plano Free do Render.
