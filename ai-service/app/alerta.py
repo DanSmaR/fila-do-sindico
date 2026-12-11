@@ -95,6 +95,25 @@ def link_da_ocorrencia(ocorrencia_id: UUID) -> str:
 # Sem título curto, nada do relato vai no alerta: ele é texto livre do morador.
 TITULO_PADRAO = "Nova ocorrência urgente"
 
+# SQUAD1-174: sem título, o tipo de emergência que o bot detecta no relato, com texto fixo.
+TITULOS_DE_EMERGENCIA = {
+    "fogo": "Incêndio relatado",
+    "gas": "Vazamento de gás relatado",
+    "elevador": "Pessoa presa no elevador",
+}
+
+# Nomes das categorias do contrato da IA (app/contrato.py), com acento.
+NOMES_DAS_CATEGORIAS = {
+    "seguranca": "Segurança",
+    "hidraulica": "Hidráulica",
+    "eletrica": "Elétrica",
+    "elevador": "Elevador",
+    "convivencia": "Convivência",
+    "estrutura": "Estrutura",
+    "limpeza": "Limpeza",
+    "outros": "Outros",
+}
+
 # Links e domínios: num alerta oficial, um link escrito pelo morador vira isca de golpe.
 _LINK = re.compile(
     r"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|br|net|org|ly|io|me|app|link|site"
@@ -118,12 +137,30 @@ def texto_seguro(texto: str | None, limite: int) -> str:
     return limpo
 
 
+def titulo_do_alerta(dados: DadosDoAlerta) -> str:
+    """Título curto; sem ele, o tipo de emergência com texto fixo; sem nenhum, o padrão."""
+    titulo = texto_seguro(dados.titulo, 80)
+    if titulo:
+        return titulo
+    # Importado aqui: o bot importa o ritmo, que importa este módulo.
+    from app.bot_agente import tipos_de_emergencia
+
+    tipos = tipos_de_emergencia(dados.descricao or "")
+    return " e ".join(TITULOS_DE_EMERGENCIA[tipo] for tipo in tipos) or TITULO_PADRAO
+
+
 def montar_mensagem(dados: DadosDoAlerta, agora: datetime) -> str:
-    """Só o nome de quem relatou: nada de unidade, celular ou e-mail do morador."""
+    """Do morador, só o nome de quem relatou e o local (SQUAD1-174), limpos. Nunca o relato,
+    a unidade, o celular ou o e-mail."""
     condominio = texto_seguro(dados.nome_condominio, 80)
-    titulo = texto_seguro(dados.titulo, 80) or TITULO_PADRAO
     relatado_por = texto_seguro(dados.relatado_por, 60)
-    linhas = [f"*Urgente · {condominio}*", titulo]
+    linhas = [f"🚨 *URGENTE · {condominio}*", titulo_do_alerta(dados)]
+    categoria = NOMES_DAS_CATEGORIAS.get(dados.categoria or "")
+    if categoria:
+        linhas.append(f"Categoria: {categoria}")
+    local = texto_seguro(dados.local, 80)
+    if local:
+        linhas.append(f"Local: {local}")
     registrado_em = dados.registrado_em
     if registrado_em.tzinfo is None:
         registrado_em = registrado_em.replace(tzinfo=UTC)
@@ -132,7 +169,9 @@ def montar_mensagem(dados: DadosDoAlerta, agora: datetime) -> str:
         linhas.append(f"Relatado por {relatado_por} · {quando}")
     else:
         linhas.append(f"Registrado {quando}")
-    linhas.append(f"Abrir no Sindicondo: {link_da_ocorrencia(dados.ocorrencia_id)}")
+    linhas.append("")
+    linhas.append("Abra no Sindicondo:")
+    linhas.append(link_da_ocorrencia(dados.ocorrencia_id))
     return "\n".join(linhas)
 
 

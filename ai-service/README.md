@@ -84,13 +84,18 @@ Regras em `docs/decisoes/2026-12-02-squad1-115-alerta-pela-evolution.md`.
 4. Na prod, manda pela Evolution API (`POST /message/sendText/<instância>`) uma mensagem para cada síndico ativo com celular:
 
    ```
-   *Urgente · Edifício Jacarandá*
+   🚨 *URGENTE · Edifício Jacarandá*
    Cheiro forte de gás no corredor do 3º andar
+   Categoria: Segurança
+   Local: corredor do 3º andar
    Relatado por Juliana Costa · há 5 min
-   Abrir no Sindicondo: <APP_URL>/quadro?ocorrencia=<id>
+
+   Abra no Sindicondo:
+   <APP_URL>/quadro?ocorrencia=<id>
    ```
 
-   Do morador, só o nome.
+   Do morador, só o nome e o local (SQUAD1-174).
+   Categoria e local só aparecem quando existem.
    O celular vai só com dígitos: `55`, DDD e o 9º dígito.
 5. Antes de enviar, reserva o alerta no banco (`reservar_alerta`): `pendente` vira `enviando` e as mensagens entram na conta do dia de uma vez.
    Aviso repetido não reenvia.
@@ -100,8 +105,10 @@ Regras em `docs/decisoes/2026-12-02-squad1-115-alerta-pela-evolution.md`.
    Número sem WhatsApp (a Evolution responde 400 com `exists: false`) fica como falha `NumeroSemWhatsApp`.
    A falha não afeta a ocorrência.
 
-Nome, título e condomínio entram numa linha só, sem links, sem formatação do WhatsApp e com tamanho limitado.
-Sem título curto, o alerta diz "Nova ocorrência urgente", nunca o relato.
+Nome, título, local e condomínio entram numa linha só, sem links, sem formatação do WhatsApp e com tamanho limitado.
+Sem título curto, o alerta diz o tipo de emergência que o bot detecta no relato, com texto fixo: "Incêndio relatado", "Vazamento de gás relatado" ou "Pessoa presa no elevador".
+Sem título nem emergência, diz "Nova ocorrência urgente".
+O relato chega do banco só para essa detecção e nunca entra no texto.
 O serviço roda com um processo só: não use `--workers` nem `WEB_CONCURRENCY`.
 
 Os testes não chamam a Evolution: usam um `httpx.MockTransport` e um relógio falso.
