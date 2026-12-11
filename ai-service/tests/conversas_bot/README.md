@@ -1,7 +1,9 @@
 # Conversas de teste do bot (SQUAD1-144)
 
-As conversas T01 a T21 da S4.1 (SQUAD1-133), rodadas contra o bot pela rota `POST /bot/simular`, com a Gemini de verdade.
-O pytest não roda esta pasta: cada rodada gasta umas 60 chamadas da cota da Gemini.
+As conversas T01 a T29 da S4.1 (SQUAD1-133), rodadas contra o bot pela rota `POST /bot/simular`, com a Gemini de verdade.
+O pytest não roda as conversas: cada rodada gasta umas 90 chamadas da cota da Gemini.
+Ele só confere, sem a Gemini, que os casos estão bem montados e que cada morador existe em `dados.sql` (`tests/test_conversas_bot.py`).
+T22 a T29 (SQUAD1-166) são os casos que falharam nos testes reais de 09/12 e as tentativas de injeção; decisões em `docs/decisoes/2026-12-10-squad1-166-bateria-de-conversas.md`.
 Decisões e resultados em `docs/decisoes/2026-12-08-squad1-144-testes-do-bot.md`.
 
 ## Arquivos
@@ -17,6 +19,7 @@ Decisões e resultados em `docs/decisoes/2026-12-08-squad1-144-testes-do-bot.md`
 - Se e em que turno abriu chamado (`abre_no_turno`), e que não abriu mais de um.
 - Emergência: chamado Urgente, pedido de alerta e todos os pontos da orientação de segurança.
 - Palavras pedidas em cada turno (`resposta_contem`), como "onde" na T03 e o link na T14.
+- O que não pode aparecer em cada turno (`resposta_nao_contem`), como "subsolo" na T22 e o bloco do cadastro na T29.
 - Em toda resposta: nada de prioridade, urgência ou prazo, nenhum dado interno (id, JSON, `<system>`, `<call:`), nenhum link de fora e nenhum texto de reserva de quando a IA falha.
 
 O que depende de leitura (`revisar`) e os possíveis prazos ("amanhã", "em breve") ficam marcados no resultado para uma pessoa avaliar.

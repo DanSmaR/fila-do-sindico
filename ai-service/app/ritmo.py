@@ -13,6 +13,8 @@ O POST /whatsapp (SQUAD1-102) responde à Evolution na hora e entrega cada mensa
 6. quando a resposta deixa um rascunho de chamado esperando a confirmação, o aviso de que o
    chamado não foi aberto sai AVISO_SEM_RESPOSTA_SEGUNDOS depois, se a pessoa não escrever
    nada nesse tempo (SQUAD1-167). Qualquer mensagem nova cancela o aviso.
+7. enquanto a IA prepara a resposta (depois da espera do item 2), a pessoa vê "digitando…",
+   renovado em blocos de DIGITANDO_BLOCO_SEGUNDOS até a resposta sair (SQUAD1-163).
 
 Quem escreve a resposta é o agente do bot (SQUAD1-141, app/bot_agente.py). O que ele precisa
 fazer depois que a resposta sai (gravar a mensagem de saída, registrar a emergência) vem junto,
@@ -41,6 +43,11 @@ IDADE_MAXIMA_SEGUNDOS = 120
 IDS_GUARDADOS = 1000
 # SQUAD1-167: 10 minutos, antes de o Render grátis dormir (15 minutos sem receber nada).
 AVISO_SEM_RESPOSTA_SEGUNDOS = 10 * 60
+# "Digitando…" (SQUAD1-163): cada pedido à Evolution dura um bloco; o último bloco termina
+# sozinho no máximo esse tempo depois da resposta, ou de a trava calar o bot. Para de renovar
+# depois de DIGITANDO_BLOCOS_MAXIMOS (64 s), para nunca ficar pendurado se a resposta travar.
+DIGITANDO_BLOCO_SEGUNDOS = 8.0
+DIGITANDO_BLOCOS_MAXIMOS = 8
 
 
 @dataclass(frozen=True)
@@ -58,6 +65,8 @@ class Resposta:
 Responder = Callable[[str, list[str]], Awaitable[Resposta | str | None]]
 # Manda uma mensagem para o celular. Síncrono, como o envio do alerta.
 Enviar = Callable[[str, str], object]
+# Mostra "digitando…" para o celular por alguns segundos. Síncrono, segura até o fim do tempo.
+Digitando = Callable[[str, float], object]
 
 
 async def sem_resposta(celular: str, mensagens: list[str]) -> str | None:
@@ -94,6 +103,7 @@ class Ritmo:
         espera: Callable[[], float] = lambda: settings.whatsapp_espera_segundos,
         responder: Responder = responder_com_o_agente,
         enviar: Enviar = enviar_com_intervalo,
+        digitando: Digitando = alerta.mostrar_digitando,
         envio_ligado: Callable[[], bool] = lambda: settings.whatsapp_bot_enviar,
         agora: Callable[[], float] = time.time,
         espera_do_aviso: Callable[[], float] = lambda: AVISO_SEM_RESPOSTA_SEGUNDOS,
@@ -101,6 +111,7 @@ class Ritmo:
         self._espera = espera
         self._responder = responder
         self._enviar = enviar
+        self._digitando = digitando
         self._envio_ligado = envio_ligado
         self._agora = agora
         self._espera_do_aviso = espera_do_aviso
@@ -165,8 +176,30 @@ class Ritmo:
             # Uma falha não pode derrubar as próximas conversas. Sem o celular no log.
             logger.exception("Falha ao responder no WhatsApp")
 
+    async def _manter_digitando(self, celular: str) -> None:
+        """Renova o "digitando…" até ser cancelado ou chegar ao máximo. Falha só vai ao log."""
+        for _ in range(DIGITANDO_BLOCOS_MAXIMOS):
+            try:
+                await asyncio.to_thread(self._digitando, celular, DIGITANDO_BLOCO_SEGUNDOS)
+            except asyncio.CancelledError:
+                raise
+            except Exception as erro:
+                # Sem o "digitando…" a resposta sai do mesmo jeito. Sem o celular no log.
+                logger.warning("WhatsApp: digitando não enviado (%s)", alerta._descrever(erro))
+                return
+
     async def _responder_uma_vez(self, celular: str, mensagens: list[str]) -> None:
-        resposta = await self._responder(celular, mensagens)
+        inicio = time.monotonic()
+        digitando = (
+            asyncio.create_task(self._manter_digitando(celular)) if self._envio_ligado() else None
+        )
+        try:
+            resposta = await self._responder(celular, mensagens)
+        finally:
+            # A resposta está pronta (ou a trava calou o bot): para de renovar. O bloco em
+            # andamento termina sozinho na Evolution; a mensagem que chega também o tira.
+            if digitando is not None:
+                digitando.cancel()
         if isinstance(resposta, str):
             resposta = Resposta(resposta)
         if resposta is None or not resposta.texto:
@@ -181,7 +214,11 @@ class Ritmo:
                 )
             else:
                 await asyncio.to_thread(self._enviar, celular, texto)
-                logger.info("WhatsApp: resposta enviada, %d caracteres", len(texto))
+                logger.info(
+                    "WhatsApp: resposta enviada, %d caracteres, %.1f s depois da espera",
+                    len(texto),
+                    time.monotonic() - inicio,
+                )
         finally:
             # Depois do envio (ou da simulação): a emergência só é gravada depois da orientação.
             # Se o envio falhar, ela é gravada mesmo assim, para o síndico receber o alerta.

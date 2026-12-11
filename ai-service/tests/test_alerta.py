@@ -436,6 +436,45 @@ def test_evolution_recebe_o_pedido_certo(monkeypatch):
     assert json.loads(pedido.read()) == {"number": "5511988887777", "text": "Olá"}
 
 
+def test_digitando_recebe_o_pedido_certo(monkeypatch):
+    """SQUAD1-163: "digitando…" pela Evolution, só com os dígitos e o tempo em milissegundos."""
+    pedidos: list[httpx.Request] = []
+
+    def transporte(pedido):
+        pedidos.append(pedido)
+        return httpx.Response(201, json={"presence": "composing"})
+
+    monkeypatch.setattr(alerta, "_transporte", httpx.MockTransport(transporte))
+
+    alerta.mostrar_digitando("+5511988887777", 8.0)
+
+    pedido = pedidos[0]
+    assert pedido.url == "https://evolution.teste/chat/sendPresence/sindicondo"
+    assert pedido.headers["apikey"] == "chave-de-teste"
+    assert json.loads(pedido.read()) == {
+        "number": "5511988887777",
+        "presence": "composing",
+        "delay": 8000,
+    }
+
+
+def test_digitando_sem_chave_nem_tenta(monkeypatch):
+    monkeypatch.setattr(settings, "evolution_api_key", "")
+
+    def nao_chamar(_pedido):
+        raise AssertionError("não deveria chamar a Evolution")
+
+    monkeypatch.setattr(alerta, "_transporte", httpx.MockTransport(nao_chamar))
+    with pytest.raises(EvolutionNaoConfigurada):
+        alerta.mostrar_digitando("+5511988887777", 8.0)
+
+
+def test_digitando_recusado_e_erro_http(monkeypatch):
+    monkeypatch.setattr(alerta, "_transporte", httpx.MockTransport(lambda _p: httpx.Response(404)))
+    with pytest.raises(httpx.HTTPStatusError):
+        alerta.mostrar_digitando("+5511988887777", 8.0)
+
+
 def test_evolution_sem_chave_nem_tenta(monkeypatch):
     monkeypatch.setattr(settings, "evolution_api_key", "")
 
