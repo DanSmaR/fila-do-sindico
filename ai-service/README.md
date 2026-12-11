@@ -51,6 +51,7 @@ Na `develop`, o serviço roda só local.
     `WHATSAPP_BOT_LIGADO`: `false` desliga o bot (texto fixo, sem a Gemini e sem o banco).
     `WHATSAPP_NUMEROS_PERMITIDOS`: fora da prod, só esses números falam com o bot (separados por vírgula; vazio, ninguém).
     `LLM_MODELO_BOT` e `LLM_TIMEOUT_BOT_SEGUNDOS`: modelo do agente do bot e o tempo limite de uma resposta (padrões `gemini-3.5-flash-lite` e 30 s).
+    `BOT_SIMULACAO`: `false` na stage e na prod; `true` só no local (veja "Simulação do bot").
 - **Dorme depois de 15 minutos sem uso** e leva cerca de 1 minuto para voltar. Antes de uma
   demo, abra <https://fila-do-sindico-31lo.onrender.com/health> para acordá-lo.
 
@@ -169,8 +170,17 @@ Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
 6. A mensagem com celular e texto vai para o ritmo do bot (`app/ritmo.py`, `SQUAD1-143`): repetida (mesmo `id`) ou com mais de 2 minutos é ignorada.
    O bot espera `WHATSAPP_ESPERA_SEGUNDOS` depois da última mensagem do mesmo celular e responde uma vez só, com todas juntas.
    O envio divide a vez com o alerta: no mínimo 3 s entre mensagens do chip.
+   Se a resposta deixa um rascunho de chamado esperando a confirmação e a pessoa não escreve nada em 10 minutos, sai um aviso fixo, sem a Gemini: "Como não tive resposta, não abri o chamado "...". Se quiser abrir, é só me escrever de novo." (`SQUAD1-167`). O rascunho é apagado junto; qualquer mensagem nova cancela o aviso.
+   Enquanto a IA prepara a resposta, a pessoa vê "digitando…" (`POST /chat/sendPresence/<instância>`, `SQUAD1-163`), renovado em blocos de 8 s por até 64 s; não é mensagem e não gasta cota da Gemini.
+   O log de cada resposta traz o tempo da Gemini, quantas chamadas ela fez e o tempo total depois da espera, sem o texto nem o número.
    Com `WHATSAPP_BOT_ENVIAR` falso (local e stage), a resposta fica só no log.
-   Foto, áudio, vídeo, documento e figurinha vão com uma marca (`[audio sem legenda]`, `[imagem com legenda] ...`), para o agente pedir que a pessoa escreva.
+   Foto, áudio, vídeo, documento e figurinha vão com uma marca (`[audio sem legenda]`, `[imagem com legenda] ...`); vídeo e arquivo, para o agente pedir que a pessoa escreva.
+   Áudio e foto são entendidos (`app/midias.py`, S4.2, `SQUAD1-168`): antes do agente, cada um é baixado pela Evolution e uma chamada à Gemini transcreve o áudio ou descreve a foto, e a marca vira o texto (`[áudio] "..."`, `[foto] "..."`).
+   Áudio de até 1 minuto, no máximo 2 áudios e 3 fotos por resposta, e cada um conta no teto de chamadas da Gemini; o que não for entendido fica com a marca e o bot pede para escrever, com o aviso dos Bombeiros (193) quando é áudio.
+   Texto escrito que imita a marca (`[audio ...]`) perde os colchetes.
+   A foto também tem a referência guardada (`app/fotos.py`, `SQUAD1-162`): até 3 fotos do assunto vão junto no chamado que o bot abrir.
+   Depois de a resposta sair, cada foto é baixada pela Evolution (`/chat/getBase64FromMediaMessage`), conferida pelo tipo real (JPEG, PNG ou WebP) e pelo tamanho (até 5 MB), enviada ao bucket privado `fotos_chamados` e ligada ao chamado por `bot_anexar_foto`.
+   Foto mandada depois de o chamado estar aberto não entra; o gestor vê as fotos na janela da ocorrência.
    Reação e mensagem apagada não vão.
 7. Quem responde é o agente do bot (`app/bot_agente.py`, `SQUAD1-141`).
    Ele procura o celular no cadastro antes da IA e só grava pelas ferramentas da `SQUAD1-142`.
@@ -182,6 +192,25 @@ Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
    As travas (`SQUAD1-148`) ficam em `app/bot_travas.py`: 10 mensagens por minuto e 100 por dia por número, teto geral de 10 respostas por minuto e 300 por dia (a emergência nova de morador aprovado fura o teto), 1 texto por hora para número sem cadastro, 6 chamadas da Gemini por minuto, 1 emergência por hora, até 1.000 caracteres por mensagem, filtro de links de fora, prioridade e prazo, números permitidos fora da prod e o botão de desligar.
    Regras em `docs/decisoes/2026-12-08-squad1-148-travas-do-bot.md`.
 8. Antes de qualquer demo, chame `GET /health` para acordar o serviço no plano Free do Render.
+
+### Simulação do bot
+
+Rota `POST /bot/simular` para testar o bot sem mandar mensagem pelo WhatsApp (`SQUAD1-144`).
+Regras em `docs/decisoes/2026-12-08-squad1-144-testes-do-bot.md`.
+
+1. Só existe com `BOT_SIMULACAO=true` (só no local, numa stack de teste) e `WHATSAPP_BOT_ENVIAR=false` (nunca na prod).
+   Desligada, responde **404**, antes de conferir o segredo.
+2. Pede o mesmo `X-Webhook-Secret` do `POST /whatsapp` (`EVOLUTION_WEBHOOK_SECRET`). Sem ele: **401**.
+3. Corpo: `{"celular": "5511999998888", "mensagens": [{"texto": "...", "midia": "nenhuma"}], "nova_conversa": false}`.
+   De 1 a 10 mensagens, que chegam juntas ao agente, como no ritmo.
+   `midia` aceita `imagem`, `video`, `audio`, `documento` e `figurinha`, com a mesma marca do WhatsApp.
+4. Devolve `{"resposta": "...", "ferramentas": [{"nome", "argumentos", "resultado"}]}`: o texto do bot e as ferramentas que o agente chamou nesta resposta.
+5. Nada sai pelo WhatsApp, nem com `WHATSAPP_BOT_ENVIAR=true`.
+   O resto é igual ao WhatsApp: a conversa é gravada e a emergência é registrada depois da resposta, pelas funções reais do banco.
+6. A conversa continua na chamada seguinte do mesmo celular; `nova_conversa: true` começa do zero.
+   Faça uma chamada por celular de cada vez: a rota não passa pelo ritmo, e duas ao mesmo tempo misturam o histórico.
+
+As conversas T01 a T29 da S4.1 rodam por esta rota com `tests/conversas_bot/rodar.py` (veja o README de lá).
 
 ## Classificação
 
@@ -288,6 +317,7 @@ order by s.created_at desc;
 - `app/banco.py`: leitura e listagem das ocorrências e gravação da classificação pela API do Supabase
 - `app/contrato.py`: urgências e categorias, com a descrição de cada uma (fonte única)
 - `app/schemas.py`: contratos de entrada e saída (urgência, categoria, justificativa, origem)
+- `app/simulacao.py`: `POST /bot/simular`, o bot sem o WhatsApp, para os testes (veja "Simulação do bot")
 - `app/classifier.py`: orquestração da classificação e as regras de reserva
 - `app/decisao.py`: System 1, a chamada ao Gemini Decision 1
 - `app/embedding.py`: embedding da ocorrência para os casos parecidos (veja "Embedding")
@@ -298,6 +328,7 @@ order by s.created_at desc;
 - `app/whatsapp.py`: recebimento e registro das mensagens do WhatsApp enviadas pela Evolution API (`POST /whatsapp`)
 - `app/config.py`: variáveis de ambiente
 - `scripts/`: avaliação da classificação contra o gabarito (`avaliar_gabarito.py` e `metricas.py`)
+- `tests/conversas_bot/`: as conversas de teste do bot (T01 a T29), os dados, o roteiro e os resultados (veja o README de lá)
 - `tests/gabarito/`: o gabarito de relatos rotulados e os resultados das rodadas (veja o README de lá)
 
 ## Trava de palavras de risco

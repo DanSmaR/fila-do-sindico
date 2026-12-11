@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     llm_timeout_resumo_segundos: float = 20.0
     llm_modelo_bot: str = "gemini-3.5-flash-lite"
     llm_timeout_bot_segundos: float = 30.0
+    # Rota de simulação do bot (SQUAD1-144): responde sem mandar pelo WhatsApp, para testar as
+    # conversas. Falsa por padrão: a rota responde 404. Ligar só no local, numa stack de teste;
+    # nunca na stage nem na prod.
+    bot_simulacao: bool = False
     # Travas do bot (SQUAD1-148). Botão de desligar: falso, o bot não chama a Gemini nem o banco
     # e responde com um texto fixo (orientação de emergência e link do app). Números permitidos
     # fora da prod (WHATSAPP_BOT_ENVIAR falso), separados por vírgula; vazio, ninguém fala com o

@@ -67,7 +67,11 @@ def classificar_e_gravar(ocorrencia_id: UUID) -> None:
                 OcorrenciaEntrada(descricao=ocorrencia.descricao, local=ocorrencia.local)
             )
             banco.gravar_classificacao(
-                ocorrencia_id, resultado.classificacao, resultado.origem, resultado.modelo_versao
+                ocorrencia_id,
+                resultado.classificacao,
+                resultado.origem,
+                resultado.modelo_versao,
+                resultado.titulo,
             )
             logger.info("Ocorrência %s classificada e gravada.", ocorrencia_id)
     except Exception:

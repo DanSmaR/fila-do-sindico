@@ -7,6 +7,7 @@ import { dataCompleta, tempoRelativo } from '../lib/tempo'
 import { tituloDaOcorrencia } from '../lib/tituloDaOcorrencia'
 import { AtividadeOcorrencia } from './AtividadeOcorrencia'
 import { ConversaWhatsApp } from './ConversaWhatsApp'
+import { FotosDoChamado } from './FotosDoChamado'
 import { EtiquetaPrioridade, MotivoPrioridade, SeletorPrioridade, type DecisaoPrioridade } from './PrioridadeNoCard'
 import './DelegarOcorrencia.css'
 import './JanelaOcorrencia.css'
@@ -356,6 +357,7 @@ export function JanelaOcorrencia({
                     <ConversaWhatsApp key={ocorrencia.id} ocorrenciaId={ocorrencia.id} />
                   )}
                 </MensagensRecolhidas>
+                <FotosDoChamado key={`fotos-${ocorrencia.id}`} ocorrenciaId={ocorrencia.id} />
                 {ocorrencia.status === 'concluido' && (
                   <section className="detalhes-secao" aria-labelledby="titulo-conclusao">
                     <h3 id="titulo-conclusao">O que foi feito</h3>

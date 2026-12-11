@@ -7,6 +7,7 @@ from app.aviso_morador import router as aviso_morador_router
 from app.classifier import classificar
 from app.pendentes import router as pendentes_router
 from app.schemas import Classificacao, OcorrenciaEntrada
+from app.simulacao import router as simulacao_router
 from app.webhook import conferir_segredo
 from app.webhook import router as webhook_router
 from app.whatsapp import router as whatsapp_router
@@ -19,6 +20,7 @@ app.include_router(whatsapp_router)
 app.include_router(pendentes_router)
 app.include_router(alerta_router)
 app.include_router(aviso_morador_router)
+app.include_router(simulacao_router)
 
 
 @app.get("/health")

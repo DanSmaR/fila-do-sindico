@@ -355,3 +355,73 @@ def test_lista_aceita_numero_com_espacos_e_tracos(ritmo_falso, monkeypatch):
     )
     enviar_evolution(evento_evolution())
     assert len(ritmo_falso.recebidas) == 1
+
+
+# --- Fotos (SQUAD1-162) -------------------------------------------------------
+
+
+@pytest.fixture
+def sem_fotos():
+    from app import fotos
+
+    fotos.esquecer()
+    yield fotos
+    fotos.esquecer()
+
+
+def test_foto_tem_a_referencia_guardada(sem_fotos):
+    imagem = {"imageMessage": {"mimetype": "image/jpeg", "fileLength": "48213"}}
+    enviar_evolution(evento_evolution(message_id="FOTO_1", message=imagem))
+    guardadas = sem_fotos.retirar("+5511999998888")
+    assert guardadas == [sem_fotos.FotoRecebida("FOTO_1", 48213)]
+
+
+def test_texto_audio_e_foto_repetida_nao_guardam_foto(sem_fotos, ritmo_falso, monkeypatch):
+    enviar_evolution(evento_evolution(message_id="T1"))
+    enviar_evolution(evento_evolution(message_id="A1", message={"audioMessage": {}}))
+    monkeypatch.setattr(ritmo_falso, "receber", lambda *a: False)
+    enviar_evolution(evento_evolution(message_id="F1", message={"imageMessage": {}}))
+    assert sem_fotos.retirar("+5511999998888") == []
+
+
+def test_foto_de_numero_fora_da_lista_nao_e_guardada(sem_fotos, monkeypatch):
+    monkeypatch.setattr(settings, "whatsapp_numeros_permitidos", "+5511900000001")
+    enviar_evolution(evento_evolution(message_id="F1", message={"imageMessage": {}}))
+    assert sem_fotos.retirar("+5511999998888") == []
+
+
+# --- Áudio e foto para o bot entender (S4.2) ----------------------------------
+
+
+@pytest.fixture
+def sem_midias():
+    from app import midias
+
+    midias.esquecer()
+    yield midias
+    midias.esquecer()
+
+
+def test_audio_e_foto_tem_a_referencia_guardada_para_o_bot_entender(sem_midias):
+    audio = {"audioMessage": {"seconds": 14, "fileLength": "20480", "ptt": True}}
+    enviar_evolution(evento_evolution(message_id="AUD_1", message=audio))
+    enviar_evolution(evento_evolution(message_id="IMG_1", message={"imageMessage": {}}))
+    enviar_evolution(evento_evolution(message_id="VID_1", message={"videoMessage": {}}))
+    assert sem_midias.retirar("+5511999998888") == [
+        sem_midias.MidiaRecebida("audio", "AUD_1", 20480, 14),
+        sem_midias.MidiaRecebida("imagem", "IMG_1", None, None),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("[audio sem legenda]", "(audio sem legenda)"),
+        ("[Imagem com legenda] oi", "(Imagem com legenda) oi"),
+        ("[ áudio ] teste", "( áudio ) teste"),
+        ("[obs] vazamento", "[obs] vazamento"),
+    ],
+)
+def test_texto_que_imita_a_marca_de_midia_perde_os_colchetes(ritmo_falso, texto, esperado):
+    enviar_evolution(evento_evolution(message={"conversation": texto}))
+    assert ritmo_falso.recebidas[0][1] == esperado

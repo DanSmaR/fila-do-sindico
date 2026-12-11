@@ -85,7 +85,11 @@ def buscar_ocorrencia(ocorrencia_id: UUID) -> OcorrenciaParaClassificar | None:
 
 
 def gravar_classificacao(
-    ocorrencia_id: UUID, classificacao: Classificacao, origem: str, modelo_versao: str
+    ocorrencia_id: UUID,
+    classificacao: Classificacao,
+    origem: str,
+    modelo_versao: str,
+    titulo: str,
 ) -> None:
     """Grava pela função do banco. Repetir não duplica, e a escolha do gestor fica."""
     with _cliente() as cliente:
@@ -98,6 +102,7 @@ def gravar_classificacao(
                 "p_justificativa": classificacao.justificativa,
                 "p_origem": origem,
                 "p_modelo_versao": modelo_versao,
+                "p_titulo_curto": titulo,
             },
         )
         resposta.raise_for_status()
