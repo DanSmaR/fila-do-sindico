@@ -160,7 +160,10 @@ Regras em `docs/decisoes/2026-12-05-squad1-102-recebimento-whatsapp.md`.
    Enquanto a IA prepara a resposta, a pessoa vê "digitando…" (`POST /chat/sendPresence/<instância>`, `SQUAD1-163`), renovado em blocos de 8 s por até 64 s; não é mensagem e não gasta cota da Gemini.
    O log de cada resposta traz o tempo da Gemini, quantas chamadas ela fez e o tempo total depois da espera, sem o texto nem o número.
    Com `WHATSAPP_BOT_ENVIAR` falso (local e stage), a resposta fica só no log.
-   Foto, áudio, vídeo, documento e figurinha vão com uma marca (`[audio sem legenda]`, `[imagem com legenda] ...`); áudio, vídeo e arquivo, para o agente pedir que a pessoa escreva.
+   Foto, áudio, vídeo, documento e figurinha vão com uma marca (`[audio sem legenda]`, `[imagem com legenda] ...`); vídeo e arquivo, para o agente pedir que a pessoa escreva.
+   Áudio e foto são entendidos (`app/midias.py`, S4.2, `SQUAD1-168`): antes do agente, cada um é baixado pela Evolution e uma chamada à Gemini transcreve o áudio ou descreve a foto, e a marca vira o texto (`[áudio] "..."`, `[foto] "..."`).
+   Áudio de até 1 minuto, no máximo 2 áudios e 3 fotos por resposta, e cada um conta no teto de chamadas da Gemini; o que não for entendido fica com a marca e o bot pede para escrever, com o aviso dos Bombeiros (193) quando é áudio.
+   Texto escrito que imita a marca (`[audio ...]`) perde os colchetes.
    A foto também tem a referência guardada (`app/fotos.py`, `SQUAD1-162`): até 3 fotos do assunto vão junto no chamado que o bot abrir.
    Depois de a resposta sair, cada foto é baixada pela Evolution (`/chat/getBase64FromMediaMessage`), conferida pelo tipo real (JPEG, PNG ou WebP) e pelo tamanho (até 5 MB), enviada ao bucket privado `fotos_chamados` e ligada ao chamado por `bot_anexar_foto`.
    Foto mandada depois de o chamado estar aberto não entra; o gestor vê as fotos na janela da ocorrência.

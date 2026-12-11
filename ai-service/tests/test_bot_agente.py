@@ -1311,6 +1311,63 @@ def test_instrucoes_pedem_foto_junto_com_a_confirmacao():
     assert "vai junto no chamado" in texto
 
 
+# --- S4.2: áudio e foto viram texto antes do agente ---------------------------
+
+
+@pytest.fixture
+def midias_falsas(monkeypatch):
+    from app import midias
+
+    textos: dict[str, str] = {}
+
+    async def entender(celular, mensagens, momento):
+        return [textos.get(m, m) for m in mensagens]
+
+    monkeypatch.setattr(midias, "entender", entender)
+    return textos
+
+
+def test_audio_entendido_vai_para_o_agente_e_para_a_conversa_gravada(banco, midias_falsas):
+    midias_falsas["[audio sem legenda]"] = "[áudio] tá vazando água do teto da garagem, vaga 12"
+    roteiro = Roteiro(([PROPOR], "Posso abrir o chamado do vazamento na garagem?"))
+    enviar(responder(roteiro, "[audio sem legenda]"))
+    ultima = roteiro.vistos[0][-1]
+    textos = [p.content for p in ultima.parts if isinstance(p, UserPromptPart)]
+    assert textos == ["[áudio] tá vazando água do teto da garagem, vaga 12"]
+    assert banco.mensagens[0][:2] == (
+        "entrada",
+        "[áudio] tá vazando água do teto da garagem, vaga 12",
+    )
+
+
+def test_emergencia_por_audio_e_registrada_pelo_codigo(banco, midias_falsas):
+    midias_falsas["[audio sem legenda]"] = "[áudio] tá com um cheiro forte de gás no corredor"
+    roteiro = Roteiro(
+        (
+            [],
+            "Não acenda luz, fósforo nem isqueiro, não use o elevador, abra as janelas e "
+            "saia se for seguro. Bombeiros: 193. Já avisei o síndico.",
+        ),
+    )
+    enviar(responder(roteiro, "[audio sem legenda]"))
+    assert len(banco.emergencias) == 1
+
+
+def test_pendente_nao_tem_o_audio_entendido(banco, midias_falsas, monkeypatch):
+    from app import midias
+
+    chamadas = []
+
+    async def entender(celular, mensagens, momento):
+        chamadas.append(mensagens)
+        return mensagens
+
+    monkeypatch.setattr(midias, "entender", entender)
+    banco.situacao = "pendente"
+    enviar(responder_sem_ia("[audio sem legenda]"))
+    assert chamadas == []
+
+
 # --- Aviso de chamado não aberto (SQUAD1-167) ---------------------------------------------
 
 
